@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#080814">
+    <title>마블파티 · 구슬 경기장</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <div class="shell">
+      <header class="top">
+        <div class="brand" aria-label="마블파티"><span class="logo" aria-hidden="true"><i></i><i></i></span>마블<b>파티</b></div>
+        <div class="top-actions">
+          <span id="connection" role="status" hidden></span>
+          <button id="help-open" class="quiet help" type="button"><span aria-hidden="true">?</span> 게임 방법</button>
+        </div>
+      </header>
+      <main>
+        <section id="home">
+          <div class="hero sign-hero">
+            <div class="sign-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div class="hero-text">
+              <h1 class="sign-title">
+                <svg viewBox="0 0 420 237" aria-hidden="true" focusable="false">
+                  <defs>
+                    <path id="sign-marble" d="M0 36V0l15 22L30 0v36 M44 36V8l7-8h16l7 8v28 M44 22h30 M88 36V0h22l8 7v7l-8 7H88m19 0 12 15 M133 36V0h21l8 7v5l-6 6 6 6v5l-8 7h-21m0-18h22 M176 0v36h28 M218 0h28m-28 0v36h28m-28-18h23"/>
+                    <path id="sign-party" d="M0 36V0h22l8 8v7l-8 7H0 M44 36V8l7-8h16l7 8v28 M44 22h30 M88 36V0h22l8 7v7l-8 7H88m19 0 12 15 M132 0h34m-17 0v36 M180 0l15 20L210 0m-15 20v16"/>
+                  </defs>
+                  <g class="tube cyan"><path d="M104 61Q210-28 316 61 M129 195q81 61 162 0"/></g>
+                  <g class="tube pink"><path d="M134 60q76-57 152 0 M101 193q109 80 218 0"/></g>
+                  <g class="tube cyan"><path d="M62 92v17m-8-8h16 M359 133v17m-8-8h16"/><use href="#sign-marble" x="87" y="79"/></g>
+                  <g class="tube pink"><path d="M76 151v12m-6-6h12 M348 75v12m-6-6h12"/><use href="#sign-party" x="105" y="133"/></g>
+                </svg>
+                <span class="sign-a11y">마블파티</span>
+              </h1>
+              <p>휴대폰으로 출발 위치를 고르고,<br>큰 화면에서 함께 즐기는 구슬 파티.</p>
+              <div class="hero-actions">
+                <button class="primary" id="create">방 만들기</button>
+                <button id="enter-code" class="quiet">코드로 참가</button>
+              </div>
+            </div>
+          </div>
+          <div class="section-title">
+            <h2>게임 라인업</h2>
+            <span>5가지 종목</span>
+          </div>
+          <div class="lineup">
+            <article>
+              <div class="glyph territory" aria-hidden="true"><i></i></div>
+              <div>
+                <h3>컬러 점령전</h3>
+                <p>다른 색 벽에 튕겨 한 칸씩 점령!</p>
+              </div>
+            </article>
+            <article>
+              <div class="glyph race" aria-hidden="true"><i></i></div>
+              <div>
+                <h3>장애물 레이스</h3>
+                <p>핀 사이를 튕겨 결승선까지.</p>
+              </div>
+            </article>
+            <article>
+              <div class="glyph survival" aria-hidden="true"><i></i></div>
+              <div>
+                <h3>자동 생존전</h3>
+                <p>위험 지대를 피해 끝까지 살아남기.</p>
+              </div>
+            </article>
+            <article>
+              <div class="glyph ring" aria-hidden="true"><i></i></div>
+              <div><h3>회전 링 탈출</h3><p>조여 오는 링을 틈으로 빠져나가 연속 파괴!</p></div>
+            </article>
+            <article>
+              <div class="glyph duel" aria-hidden="true"><i></i></div>
+              <div><h3>네온 무기 난투</h3><p>무기를 줍고 벽을 부수는 구슬 난투!</p></div>
+            </article>
+          </div>
+        </section>
+        <section id="join" class="narrow" hidden>
+          <span class="eyebrow"><i></i> 참가자 입장</span>
+          <h1>내 구슬 만들기</h1>
+          <p class="lede">큰 화면에서 부를 이름을 정해 주세요.</p>
+          <form id="join-form" class="panel form">
+            <label>방 코드<input name="code" required minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="큰 화면의 6자리 코드"></label>
+            <label>닉네임<input name="name" required autocomplete="off" placeholder="1~12자" maxlength="100" enterkeyhint="go"></label>
+            <button class="primary">경기장 입장 <span aria-hidden="true">↗</span></button>
+          </form>
+          <button id="home-back" class="text-button">처음으로</button>
+        </section>
+        <section id="host" hidden>
+          <div class="head">
+            <div>
+              <span class="eyebrow"><i></i> <span id="round-num"></span></span>
+              <h1 id="mode-title">컬러 점령전</h1>
+              <p id="rule" class="lede"></p>
+            </div>
+            <span class="badge" id="phase" role="status"></span>
+          </div>
+          <div class="host-layout">
+            <div class="arena-column">
+              <section class="arena">
+                <div class="rail"><span><i class="stud"></i> 경기장</span><b id="clock">출발 위치</b></div>
+                <div id="ring-callout" class="ring-callout" hidden><span id="ring-remaining"></span><div id="ring-breakers" aria-live="polite"></div></div>
+                <div class="screen">
+                  <canvas id="board" width="840" height="440" aria-label="서버에서 진행하는 구슬 경기장"></canvas>
+                  <div id="board-empty" class="board-empty" hidden>첫 구슬을 기다리는 중</div>
+                </div>
+                <div id="overlay" class="overlay" hidden><span id="overlay-label"></span><strong id="overlay-value"></strong></div>
+                <div class="rail bottom"><span id="field-caption"></span><i class="stud"></i></div>
+              </section>
+              <section id="rank-panel" class="ranking-panel">
+                <div class="section-title">
+                  <h2 id="rank-heading">참가자</h2>
+                  <span id="count"></span>
+                </div>
+                <div id="ranking"></div>
+              </section>
+            </div>
+            <aside class="rack">
+              <section id="invite" class="panel invite">
+                <div class="panel-title">
+                  <h2>참가 초대</h2>
+                  <span class="qr-icon" aria-hidden="true">▦</span>
+                </div>
+                <div class="invite-body">
+                  <button id="qr-enlarge" aria-label="참가 QR 코드 확대"><img id="qr" alt="참가 링크 QR 코드" width="144" height="144"><span>QR 확대</span></button>
+                  <div class="code-box">
+                    <span>방 코드</span><strong id="code"></strong>
+                    <button id="copy" class="quiet small">링크 복사</button>
+                  </div>
+                </div>
+                <a id="join-url" target="_blank" rel="noopener"></a>
+              </section>
+              <section id="guide" class="panel guide" hidden>
+                <h2>승리 조건</h2>
+                <p id="scoring"></p>
+                <ul id="item-guide" hidden>
+                  <li><b>ϟ</b> 가속 · 빠르게 튕기며 인접 칸 점령</li>
+                  <li><b>＋</b> 대형화 · 커진 구슬로 더 넓게 점령</li>
+                  <li><b>▦</b> 주변 점령 · 넓은 범위 즉시 점령</li>
+                </ul>
+              </section>
+              <section id="setup" class="panel setup">
+                <h2 id="setup-title">게임 설정</h2>
+                <div class="modes" aria-label="게임 선택">
+                  <button data-mode="territory"><i class="mode-dot"></i>컬러 점령전</button>
+                  <button data-mode="race"><i class="mode-dot"></i>장애물 레이스</button>
+                  <button data-mode="survival"><i class="mode-dot"></i>자동 생존전</button>
+                  <button data-mode="ring"><i class="mode-dot"></i>회전 링 탈출</button>
+                  <button data-mode="duel"><i class="mode-dot"></i>네온 무기 난투</button>
+                </div>
+                <button id="random" class="quiet spread"><span aria-hidden="true">⚄</span> 랜덤 뽑기</button>
+                <button id="start" class="primary spread">경기 시작 <span aria-hidden="true">▶</span></button>
+                <button id="next" class="primary spread" hidden>다음 라운드 <span aria-hidden="true">→</span></button>
+                <p id="host-hint" class="hint"></p>
+              </section>
+              <section class="panel sound">
+                <div class="panel-title">
+                  <h2>경기장 사운드</h2>
+                  <button id="mute" class="quiet small" aria-pressed="false">음소거</button>
+                </div>
+                <label for="volume">음량</label>
+                <input id="volume" type="range" min="0" max="100" value="55"><output id="volume-label" for="volume">55%</output>
+              </section>
+            </aside>
+          </div>
+        </section>
+        <section id="phone" class="narrow" hidden>
+          <span class="eyebrow"><i></i><span id="phone-room"></span></span>
+          <h1 id="phone-title">출발 위치 선택</h1>
+          <p id="phone-copy" class="lede"></p>
+          <div class="console">
+            <div class="rail"><span><i class="stud"></i> 내 구슬</span><b id="phone-round"></b></div>
+            <div id="spawn-map" aria-label="참가자 출발 위치"></div>
+            <canvas id="phone-board" width="840" height="440" aria-label="큰 화면과 같은 출발 배치" hidden></canvas>
+            <div class="identity"><canvas id="my-color" width="96" height="96" aria-hidden="true"></canvas><b id="my-name"></b><span id="position"></span></div>
+            <div class="dpad" role="group" aria-label="출발 위치 방향키">
+              <button data-key="ArrowUp" aria-label="위로 이동" aria-keyshortcuts="ArrowUp">↑</button>
+              <button data-key="ArrowLeft" aria-label="왼쪽으로 이동" aria-keyshortcuts="ArrowLeft">←</button>
+              <button data-key="ArrowDown" aria-label="아래로 이동" aria-keyshortcuts="ArrowDown">↓</button>
+              <button data-key="ArrowRight" aria-label="오른쪽으로 이동" aria-keyshortcuts="ArrowRight">→</button>
+            </div>
+            <p id="player-status" role="status"></p>
+          </div>
+        </section>
+        <section id="restore" class="narrow" hidden>
+          <span class="eyebrow"><i></i> 경기장 연결</span>
+          <h1>연결하는 중</h1>
+          <p class="lede">저장된 자리로 돌아가고 있어요.</p>
+        </section>
+        <div id="notice-wrap" hidden>
+          <p id="notice" role="status"></p>
+          <button id="retry" class="quiet small" hidden>다시 연결</button>
+          <button id="reset-session" class="quiet small" hidden>다시 입장</button>
+        </div>
+      </main>
+      <footer><span class="footer-mark" aria-hidden="true">● ●</span> MARBLE PARTY <span class="footer-right">로컬 멀티플레이 아케이드</span></footer>
+    </div>
+    <dialog id="qr-dialog">
+      <div class="panel-title">
+        <h2>휴대폰으로 참가</h2>
+        <form method="dialog">
+          <button class="quiet small">닫기 ×</button>
+        </form>
+      </div>
+      <img id="large-qr" alt="확대한 참가 QR 코드" width="320" height="320">
+      <p>방 코드 <strong id="large-code"></strong></p>
+    </dialog>
+    <dialog id="help">
+      <form method="dialog">
+        <button class="quiet small" aria-label="닫기">닫기 ×</button>
+      </form>
+      <h2>게임 방법</h2>
+      <ol>
+        <li>진행자는 큰 화면에서 방을 만들어요.</li>
+        <li>같은 네트워크에서 휴대폰으로 QR을 스캔하거나, 참가 주소에서 방 코드를 입력해요.</li>
+        <li>닉네임을 정하고 방향키로 빈 출발 칸을 골라요.</li>
+        <li>2명 이상 모이면 진행자가 종목을 고르고 시작해요. 카운트다운 뒤에는 큰 화면을 봐주세요.</li>
+      </ol>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
