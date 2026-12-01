@@ -74,8 +74,10 @@
             </article>
             <article>
               <div class="glyph duel" aria-hidden="true"><i></i></div>
-              <div><h3>네온 무기 난투</h3><p>무기를 줍고 벽을 부수는 구슬 난투!</p></div>
+              <div><h3>네온 무기 난투</h3><p>숫자 게이트를 부수고 무기를 뺏는 구슬 난투!</p></div>
             </article>
+            <article><div class="glyph tag" aria-hidden="true"><i></i></div><div><h3>시한폭탄 술래잡기</h3><p>충돌하면 폭탄이 넘어가요. 0초의 보유자는 탈락!</p></div></article>
+            <article><div class="glyph stack" aria-hidden="true"><i></i></div><div><h3>낙하 블록 생존전</h3><p>떨어지는 블록을 피하고, 쌓인 블록 사이에서 살아남아요.</p></div></article>
           </div>
         </section>
         <section id="join" class="narrow" hidden>
@@ -100,11 +102,20 @@
           </div>
           <div class="host-layout">
             <div class="arena-column">
+              <section id="cup-panel" class="cup-panel" aria-labelledby="cup-title" hidden>
+                <h2 id="cup-title">마블컵</h2>
+                <ol id="cup-stages" class="cup-stages"></ol>
+                <p id="cup-event-winner" class="cup-event-winner" hidden></p>
+                <div id="cup-champion" class="cup-champion" hidden></div>
+                <h3 id="cup-score-heading">종합 순위</h3><ol id="cup-standings" class="cup-standings" aria-labelledby="cup-score-heading"></ol>
+              </section>
               <section class="arena">
                 <div class="rail"><span><i class="stud"></i> 경기장</span><b id="clock">출발 위치</b></div>
                 <div id="ring-callout" class="ring-callout" hidden><span id="ring-remaining"></span><div id="ring-breakers" aria-live="polite"></div></div>
+                <div id="tag-status" class="tag-status" hidden><span id="tag-holder"></span><strong id="tag-fuse"></strong></div>
                 <div class="screen">
                   <canvas id="board" width="840" height="440" aria-label="서버에서 진행하는 구슬 경기장"></canvas>
+                  <div id="kill-feed" class="kill-feed" role="log" aria-label="킬 로그" hidden></div>
                   <div id="board-empty" class="board-empty" hidden>첫 구슬을 기다리는 중</div>
                 </div>
                 <div id="overlay" class="overlay" hidden><span id="overlay-label"></span><strong id="overlay-value"></strong></div>
@@ -144,12 +155,19 @@
               </section>
               <section id="setup" class="panel setup">
                 <h2 id="setup-title">게임 설정</h2>
+                <button id="cup-toggle" class="quiet spread" aria-pressed="false">🏆 마블컵 · 3종목</button>
                 <div class="modes" aria-label="게임 선택">
                   <button data-mode="territory"><i class="mode-dot"></i>컬러 점령전</button>
                   <button data-mode="race"><i class="mode-dot"></i>장애물 레이스</button>
                   <button data-mode="survival"><i class="mode-dot"></i>자동 생존전</button>
                   <button data-mode="ring"><i class="mode-dot"></i>회전 링 탈출</button>
+                  <button data-mode="stack"><i class="mode-dot"></i>낙하 블록 생존전</button>
+                  <button data-mode="tag"><i class="mode-dot"></i>시한폭탄 술래잡기</button>
                   <button data-mode="duel"><i class="mode-dot"></i>네온 무기 난투</button>
+                </div>
+                <div id="duel-weapons" class="duel-weapons" role="group" aria-label="난투 무기" hidden>
+                  <b>이번 판 무기</b>
+                  <div><button class="quiet" data-weapon="dagger">단검</button><button class="quiet" data-weapon="hammer">반동 해머</button><button class="quiet" data-weapon="lance">네온 창</button><button class="quiet" data-weapon="boomerang">부메랑</button></div>
                 </div>
                 <button id="random" class="quiet spread"><span aria-hidden="true">⚄</span> 랜덤 뽑기</button>
                 <button id="start" class="primary spread">경기 시작 <span aria-hidden="true">▶</span></button>

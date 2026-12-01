@@ -82,6 +82,7 @@ export class ArcadeAudio {
       this.note(320, 130, .19, .2, 0, 'triangle')
       return
     }
+    if(kind==='result'){for(const [i,p] of [523,659,784,1047].entries())this.note(p,p*1.008,.2,.14,i*.095);return}
     this.note(704, 760, .11, .17)
     this.note(kind === 'finish' ? 1046 : 936, 1120, .19, .15, .064)
   }
@@ -89,14 +90,39 @@ export class ArcadeAudio {
   events(events) {
     if (!this.ctx || !events.length) return
     const generation = this.generation
-    const cues = events.filter(e => e.type !== 'hit').slice(0, 3)
+    const cues = events.filter(e => !['hit','winner'].includes(e.type)).slice(-3)
     const strongest = events.filter(e => e.type === 'hit').sort((a, b) => b.impact - a.impact)[0]
     if (strongest) cues.push(strongest)
     for (const e of cues) {
       setTimeout(() => {
         if (generation !== this.generation) return
         if (e.type === 'hit') this.hit(e.impact, e.x)
-        else if(e.type==='strike'){
+        else if(e.type==='stack-land'){
+          this.note(170,70,.125,.19,0,'triangle');this.note(520,310,.05,.11)
+        } else if(e.type==='stack-out'){
+          this.note(360,62,.20,.21,0,'triangle');this.note(990,430,.075,.12)
+        } else if(e.type==='tag-pass'){
+          this.note(e.remaining<=1.2?1500:910,1190,.095,.15,0,'triangle')
+          if(e.ignited)this.note(1250,1440,.11,.11,.055)
+        } else if(e.type==='tag-burst'){
+          this.note(245,48,.27,.28,0,'triangle');this.note(910,160,.13,.12,.016)
+        } else if(e.type==='tag-deal'){
+          this.note(615,720,.12,.14,0,'triangle')
+        } else if(e.type==='gate-hit'){
+          this.hit(.8,e.x);this.note(520+(67-e.hp)*7,285,.068,.11,0,'triangle')
+        } else if(e.type==='gate-break'){
+          this.note(615,220,.16,.2,0,'triangle');this.note(1080,490,.17,.13,.024)
+        } else if(e.type==='charge'){
+          this.note(460,815,.09,.15,0,'triangle');this.note(1060,1250,.12,.11,.04)
+        } else if(e.type==='launch'){
+          this.note(350,940,.13,.12,0,'triangle')
+        } else if(e.type==='catch'){
+          this.note(740,475,.07,.10,0,'triangle')
+        } else if(e.type==='equip'){
+          this.note(720,1050,.08,.14);this.note(1320,1540,.12,.14,.065)
+        } else if(e.type==='ko'){
+          this.note(230,59,.19,.24,0,'triangle');this.note(465,135,.095,.11,0,'triangle')
+        } else if(e.type==='strike'){
           this.note(810,370,.083,.18,0,'triangle');this.note(1230,920,.09,.085)
         } else if (e.type === 'shatter') {
           const pitch=650+(e.ring?.id??0)*32+Math.min(6,(e.combo??1)-1)*105

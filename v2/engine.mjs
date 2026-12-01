@@ -1,12 +1,14 @@
+import {initStack,stepStack,stackFrame} from './stack.mjs'
+import {initDuel, stepDuel, duelFrame} from './duel.mjs'
+
 export const WIDTH = 840
 export const HEIGHT = 440
 export const GRID = {cols: 7, rows: 5}
 export const COLORS = ['#e3fa82', '#ff91b3', '#89bcff', '#ffa25c', '#75e5d1', '#c3a2ff', '#ffdf81', '#f97870', '#93e1ff', '#cdd1db', '#acdd9a', '#eda5de']
-export const MODES = ['territory', 'race', 'survival', 'ring', 'duel']
-export const DURATIONS = {territory: 28, race: 35, survival: 38, ring: 24, duel: 26}
+export const MODES = ['territory', 'race', 'survival', 'ring', 'duel', 'tag', 'stack']
+export const DURATIONS = {territory: 28, race: 35, survival: 38, ring: 24, duel: 60, tag: 52, stack: 36}
 export const TILES = {cols: 30, rows: 16}
 const R = 11
-const TOYS = {dagger:{reach:33,rate:3.65,damage:1},sword:{reach:49,rate:3.25,damage:1},hammer:{reach:53,rate:2.7,damage:2},saw:{reach:64,rate:3.3,damage:2}}
 const TAU = 2 * Math.PI
 const RING = {x: WIDTH/2, y: HEIGHT/2, initial: 16, count: 24, speed: 210, maxSpeed: 255}
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
@@ -23,11 +25,11 @@ export function moveSeat(seats, seat, key) {
   return null
 }
 
-export function createRound(mode, seats, {duration = DURATIONS[mode], random = Math.random} = {}) {
+export function createRound(mode, seats, {duration = DURATIONS[mode], random = Math.random, duelWeapon = 'dagger'} = {}) {
   if (!MODES.includes(mode) || seats.length < 2 || seats.length > 12) throw new Error('Invalid round')
   const balls = seats.map((s, i) => {
     const angle = (random() * TAU + i * 2.4), roll = random()
-    const speed = mode === 'territory' ? 220 + roll * 28 : mode === 'duel' ? 202 + roll * 16 : 133 + roll * 18
+    const speed = mode === 'territory' ? 220 + roll * 28 : mode === 'stack' ? 235 : mode === 'tag' ? 292 : 133 + roll * 18
     return {id: s.id, slot: s.slot, x: mode === 'race' ? 15 + s.x * 16 : WIDTH * (s.x + .5) / GRID.cols,
       y: HEIGHT * (s.y + .5) / GRID.rows + (mode === 'race' ? (s.x % 2 - .5) * 20 : 0), vx: mode === 'race' ? 50 : speed * Math.cos(angle),
       vy: mode === 'race' ? 25 * Math.sin(angle) : speed * Math.sin(angle), r: R, alive: true,
@@ -38,14 +40,9 @@ export function createRound(mode, seats, {duration = DURATIONS[mode], random = M
   if (mode === 'territory') {
     dealTerritory(game, seats)
   }
-  if (mode === 'duel') {
-    for(const b of balls)Object.assign(b,{hp:5,blade:b.slot*2.4%TAU,guardUntil:0,weapon:null})
-    game.blocks=[[380,60,20,100],[440,280,20,100],[195,205,115,22],[530,205,115,22]].map(([x,y,w,h],id)=>({id,x,y,w,h,hp:3}))
-    game.weapons=[[250,162,'dagger',1.2],[590,278,'dagger',1.2],[420,150,'sword',2.8],
-      [420,290,'sword',2.8],[155,330,'hammer',5],[685,110,'hammer',5],[420,220,'saw',8],
-      [335,175,'sword',10],[505,265,'sword',10],[270,250,'hammer',14],[570,190,'hammer',14],
-      [350,220,'saw',18],[490,220,'saw',18]].map(([x,y,type,at],id)=>({id,x,y,type,at}))
-  }
+  if (mode === 'stack') game.stack=initStack()
+  if (mode === 'tag') game.tag={holder:balls[Math.floor(random()*balls.length)].id,deadline:null,lock:null,dealAt:null,quietSince:0}
+  if (mode === 'duel') initDuel(game, seats, duelWeapon)
   if (mode === 'ring') {
     game.brokenRings = 0
     balls.forEach((b,i)=>{
@@ -185,7 +182,7 @@ function walls(g, b) {
   }
   if (impact) event(g, 'hit', b, impact / 170)
 }
-function contacts(g) {
+function contacts(g, onImpact) {
   for (let i = 0; i < g.balls.length; i++) {
     const a = g.balls[i]
     if (!a.alive) continue
@@ -201,6 +198,7 @@ function contacts(g) {
       a.vx -= approach * nx; a.vy -= approach * ny
       b.vx += approach * nx; b.vy += approach * ny
       event(g, 'hit', a, approach / 240)
+      onImpact?.(a,b)
     }
   }
 }
@@ -297,64 +295,37 @@ function rollRing(g,b,dt) {
   }
 }
 
-function touchBlock(g,b,p){
-  if(!p.hp)return
-  const x=clamp(b.x,p.x,p.x+p.w),y=clamp(b.y,p.y,p.y+p.h),dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy)
-  if(d>=b.r)return
-  let nx,ny,shift
-  if(d){nx=dx/d;ny=dy/d;shift=b.r-d+.03}
-  else {
-    const edge=[[b.x-p.x,-1,0],[p.x+p.w-b.x,1,0],[b.y-p.y,0,-1],[p.y+p.h-b.y,0,1]].sort((a,b)=>a[0]-b[0])[0]
-    nx=edge[1];ny=edge[2];shift=edge[0]+b.r+.03
+function stepTag(g,dt){
+  const tag=g.tag
+  const record=(type,b,extra={})=>{event(g,type,b,1,'tag');Object.assign(g.events.at(-1),extra,{slot:b.slot})}
+  if(tag.deadline!==null&&g.time>=tag.deadline){
+    const holder=g.balls.find(b=>b.id===tag.holder)
+    holder.alive=false;holder.out=Math.round(tag.deadline*1000)
+    record('tag-burst',holder);tag.holder=null;tag.deadline=null;tag.lock=null;tag.dealAt=g.time+.65
+    if(g.balls.filter(b=>b.alive).length===1){g.done=true;return}
   }
-  b.x+=nx*shift;b.y+=ny*shift
-  const v=b.vx*nx+b.vy*ny;if(v>=0)return
-  b.vx-=2*v*nx;b.vy-=2*v*ny;event(g,'hit',b,Math.abs(v)/190)
-}
-function toyBlock(a,p,dx,dy,reach){
-  for(let d=16;d<=reach+2;d+=3){const x=a.x+d*dx,y=a.y+d*dy;if(x>=p.x-4&&x<=p.x+p.w+4&&y>=p.y-4&&y<=p.y+p.h+4)return true}
-  return false
-}
-function duel(g,dt) {
-  g.margin=Math.min(140,Math.max(0,g.time-5)*7)
-  const active=g.balls.filter(b=>b.alive)
-  // Retire partitions the boundary is closing over, so no marble is pinched between walls.
-  for(const p of g.blocks)if(g.margin>0&&Math.min(p.x,p.y,WIDTH-p.x-p.w,HEIGHT-p.y-p.h)<g.margin+2*R)p.hp=0
-  g.weapons=g.weapons.filter(p=>p.x>g.margin+12&&p.x<WIDTH-g.margin-12&&p.y>g.margin+12&&p.y<HEIGHT-g.margin-12)
-  for(const b of active){
-    b.x+=b.vx*dt;b.y+=b.vy*dt
-    if(b.weapon)b.blade=(b.blade+TOYS[b.weapon].rate*dt)%TAU
-    walls(g,b)
-    for(const p of g.blocks)touchBlock(g,b,p)
-    const item=g.weapons.find(p=>p.at<=g.time&&TOYS[p.type].reach>(TOYS[b.weapon]?.reach??0)&&Math.hypot(b.x-p.x,b.y-p.y)<29)
-    if(item){b.weapon=item.type;g.weapons=g.weapons.filter(p=>p!==item);event(g,'equip',b,1,'duel');Object.assign(g.events.at(-1),{slot:b.slot,weapon:item.type})}
+  if(tag.dealAt!==null&&g.time>=tag.dealAt){
+    const alive=g.balls.filter(b=>b.alive), next=alive[Math.floor(g.random()*alive.length)]
+    tag.holder=next.id;tag.quietSince=g.time;tag.dealAt=null;record('tag-deal',next)
   }
-  contacts(g)
-  for(const b of active)walls(g,b)
-  const hits=new Map()
-  for(const a of active){
-    if(!a.weapon)continue
-    const dx=Math.cos(a.blade),dy=Math.sin(a.blade), toy=TOYS[a.weapon]
-    for(const p of g.blocks){
-      if(!p.hp||(p.ready??0)>g.time||!toyBlock(a,p,dx,dy,toy.reach))continue
-      p.hp=Math.max(0,p.hp-toy.damage);p.ready=g.time+.33
-      if(!p.hp){event(g,'crumble',a,1,'duel');Object.assign(g.events.at(-1),{x:p.x+p.w/2,y:p.y+p.h/2,slot:a.slot,block:p.id})}
-    }
-    for(const b of active){
-      if(a===b||b.guardUntil>g.time)continue
-      const x=b.x-a.x,y=b.y-a.y,reach=clamp(x*dx+y*dy,16,toy.reach)
-      const gap=Math.hypot(x-dx*reach,y-dy*reach)
-      if(gap>b.r+4||gap>=(hits.get(b)?.gap??Infinity))continue
-      if(g.blocks.some(p=>p.hp&&toyBlock(a,p,dx,dy,reach)))continue
-      hits.set(b,{a,gap})
-    }
-  }
-  for(const [b,{a}] of hits){
-    b.hp=Math.max(0,b.hp-TOYS[a.weapon].damage);b.guardUntil=g.time+.54
-    if(!b.hp){b.alive=false;b.out=g.time}
-    event(g,b.alive?'strike':'out',b,1,'duel')
-    Object.assign(g.events.at(-1),{attacker:a.id,slot:a.slot,hp:b.hp,damage:TOYS[a.weapon].damage})
-  }
+  // Closing is gradual and never reverses. It changes collision bounds, not camera zoom.
+  const quiet=Math.max(0,g.time-tag.quietSince-3)
+  g.margin=Math.max(g.margin,Math.min(154,Math.max(0,g.time-3)*2.6+quiet*5))
+  if(tag.lock){const [a,b]=tag.lock;if(Math.hypot(a.x-b.x,a.y-b.y)>a.r+b.r+2)tag.lock=null}
+  for(const b of g.balls){if(b.alive){b.x+=b.vx*dt;b.y+=b.vy*dt;walls(g,b)}}
+  let passed=false
+  contacts(g,(a,b)=>{
+    if(passed||tag.holder===null||tag.lock?.includes(a)&&tag.lock.includes(b))return
+    const from=a.id===tag.holder?a:b.id===tag.holder?b:null
+    if(!from)return
+    const to=from===a?b:a
+    const ignited=tag.deadline===null
+    if(ignited)tag.deadline=g.time+Math.max(3.25,4.1+(g.balls.filter(p=>p.alive).length-2)*.09-g.time*.035)
+    tag.holder=to.id;tag.lock=[a,b];tag.quietSince=g.time;passed=true
+    record('tag-pass',to,{from:from.id,ignited,remaining:round(tag.deadline-g.time)})
+  })
+  for(const b of g.balls)if(b.alive)walls(g,b)
+  g.done=g.time>=g.duration
 }
 
 export function step(g, dt) {
@@ -363,7 +334,9 @@ export function step(g, dt) {
   g.time += dt
   if (g.mode === 'territory' && g.time >= g.nextItem) spawnItem(g)
   if (g.mode === 'survival') hazards(g)
-  if(g.mode==='duel'){duel(g,dt);g.done=g.time>=g.duration||g.balls.filter(b=>b.alive).length<=1;return}
+  if(g.mode==='stack'){stepStack(g,dt,{walls,contacts,event});return}
+  if(g.mode==='tag'){stepTag(g,dt);return}
+  if(g.mode==='duel'){stepDuel(g,dt,event);g.done=g.done||g.time>=g.duration;return}
   for (const b of g.balls) {
     if (g.mode === 'race') { race(g, b, dt); continue }
     if (g.mode === 'ring') { rollRing(g,b,dt); walls(g,b); continue }
@@ -401,13 +374,13 @@ export function ranking(g) {
       text = b.finish === null ? `${(b.score / 10).toFixed(1)}%` : `${(b.finish / 1000).toFixed(3)}초`
       fraction = b.score / 1000
     } else if (g.mode === 'duel') {
-      value = b.alive ? 100000 + b.hp : round(b.out)
-      text = b.alive ? `하트 ${b.hp}` : '탈락'; fraction = b.hp/5
+      value = b.alive ? 100000 : round(b.out)
+      text = b.alive ? (b.weapon?`${({dagger:'단검',hammer:'해머',lance:'창',boomerang:'부메랑'})[b.weapon]} 보유`:'생존') : '탈락'; fraction = b.alive?1:0
     } else if (g.mode === 'ring') {
       text = `${value}개 파괴`; fraction = value / RING.count
-    } else if (g.mode === 'survival') {
+    } else if (g.mode === 'survival' || g.mode === 'tag' || g.mode === 'stack') {
       value = b.alive ? 10000000 : b.out
-      text = b.alive ? '생존' : `${(b.out / 1000).toFixed(2)}초`
+      text = b.alive ? (g.mode==='tag'&&g.time>0&&g.tag.holder===b.id&&!g.done?'폭탄 보유':'생존') : `${(b.out / 1000).toFixed(2)}초`
       fraction = b.alive ? 1 : b.out / 1000 / g.duration
     }
     return {id: b.id, value, text, fraction}
@@ -422,6 +395,6 @@ export function frame(g) {
     ringState={rings:spawned.slice(g.brokenRings).map(i=>ringLayer(i,g.time,g.duration)),incomingRings:RING.count-spawned.length}
   }
   return {time: round(g.time), duration: g.duration, margin: round(g.margin), tiles: g.tiles, tileGrid: g.tileGrid, pegs: g.pegs, items: g.items,
-    ...ringState, ...(g.mode==='duel'?{blocks:g.blocks.filter(p=>p.hp).map(({id,x,y,w,h,hp})=>({id,x,y,w,h,hp})),weapons:g.weapons.filter(p=>p.at<=g.time)}:{}), hazard: g.hazard, ranking: ranking(g), balls: g.balls.map(b => ({id: b.id, slot: b.slot, x: round(b.x), y: round(b.y),
-      ...(g.mode==='duel'?{hp:b.hp,blade:b.blade,weapon:b.weapon,guard:b.guardUntil>g.time}:{}), r: b.r, alive: b.alive, finish: b.finish, effect: b.effectUntil > g.time ? b.effect : null, boost: b.boost > g.time}))}
+    ...ringState, ...(g.stack?{stack:stackFrame(g)}:{}), ...(g.tag?{tag:{holder:g.time>0?g.tag.holder:null,remaining:g.tag.deadline===null?null:round(Math.max(0,g.tag.deadline-g.time)),resetting:g.tag.dealAt!==null}}:{}), ...(g.mode==='duel'?{duel:duelFrame(g)}:{}), hazard: g.hazard, ranking: ranking(g), balls: g.balls.map(b => ({id: b.id, slot: b.slot, x: round(b.x), y: round(b.y),
+      ...(g.mode==='duel'?{blade:b.blade,weapon:b.weapon,charged:b.chargedUntil>g.time}:{}), r: b.r, alive: b.alive, finish: b.finish, effect: b.effectUntil > g.time ? b.effect : null, boost: b.boost > g.time}))}
 }

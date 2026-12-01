@@ -12,7 +12,7 @@ for(const mode of MODES)test(`${mode} runs bounded 2 and 12 marble rounds with f
   for(const n of [2,12]){
     const g=createRound(mode,seats.slice(0,n),{random:seeded(12)})
     let frames=0,hits=0,items=0,outs=0,last=frame(g)
-    while(!g.done&&frames++<1800){step(g,1/30);for(const e of g.events){if(e.type==='hit')hits++;if(e.type==='item')items++;if(e.type==='out')outs++}g.events.length=0}
+    while(!g.done&&frames++<Math.ceil(g.duration*30)+2){step(g,1/30);for(const e of g.events){if(e.type==='hit')hits++;if(e.type==='item')items++;if(e.type==='out')outs++}g.events.length=0}
     const f=frame(g);assert.ok(g.done);assert.ok(hits);assert.ok(g.time<=g.duration+.001);assert.equal(f.ranking.length,n)
     assert.ok(f.ranking.every((r,i)=>i===0||r.value<=f.ranking[i-1].value));assert.equal(f.ranking[0].rank,1)
     assert.ok(f.balls.every(b=>Number.isFinite(b.x+b.y)));assert.notDeepEqual(last.balls,f.balls)
@@ -118,37 +118,4 @@ test('ring motion slows while the outer stack contracts well inside the arena',(
   assert.ok(Math.abs(frame(g).rings.at(-1).angle-a)<.03)
   g.time=20;const before=frame(g).rings.at(-1);g.time=24;const end=frame(g).rings.at(-1)
   assert.ok(end.r<130&&end.r<before.r);assert.ok(end.half>before.half)
-})
-
-
-test('duel only scores weapon contact, protects briefly, and ends at knockout',()=>{
-  const g=createRound('duel',seats.slice(0,2),{random:()=>0});const [a,b]=g.balls;g.weapons=[];a.weapon='dagger'
-  const aim=()=>{Object.assign(a,{x:400,y:220,vx:0,vy:0,blade:0});Object.assign(b,{x:440,y:220,vx:0,vy:0,blade:0})}
-  aim();b.y=310;step(g,1/30);assert.equal(b.hp,5)
-  aim();step(g,1/30);assert.equal(b.hp,4);assert.equal(a.hp,5)
-  aim();step(g,1/30);assert.equal(b.hp,4)
-  for(let i=3;i>=0;i--){g.time+=.6;aim();step(g,1/30);assert.equal(b.hp,i)}
-  assert.equal(b.alive,false);assert.equal(g.done,true);assert.equal(ranking(g)[0].id,a.id)
-})
-
-
-test('duel pickups equip bigger toys and the swung weapon breaks arena blocks',()=>{
- const g=createRound('duel',seats.slice(0,2),{random:()=>0});const [a,b]=g.balls
- const f=frame(g);assert.ok(f.blocks.length);assert.deepEqual(f.weapons,[]);assert.equal(f.balls[0].weapon,null)
- const crate=g.blocks[0];const y=crate.y+crate.h/2
- Object.assign(a,{x:crate.x-35,y,vx:0,vy:0,blade:0});Object.assign(b,{x:800,y:400,vx:0,vy:0});g.weapons=[{id:99,type:'hammer',x:a.x,y,at:0}]
- const hp=crate.hp;step(g,1/30);assert.equal(frame(g).balls[0].weapon,'hammer');assert.ok(crate.hp<hp);assert.ok(g.events.some(e=>e.type==='equip'&&e.id===a.id))
-})
-
-
-test('duel opens unarmed and travels straight until a wall reflects it',()=>{
- const g=createRound('duel',seats.slice(0,2),{random:()=>0});const [a,b]=g.balls
- assert.deepEqual(frame(g).weapons,[]);assert.ok(frame(g).balls.every(p=>p.weapon===null))
- Object.assign(a,{x:130,y:70,vx:-180,vy:85});Object.assign(b,{x:660,y:350,vx:-90,vy:-65})
- step(g,1/30);assert.equal(a.x,124);assert.ok(Math.abs(a.y-(70+85/30))<1e-9);assert.equal(a.vx,-180);assert.equal(a.vy,85)
- Object.assign(a,{x:a.r+1,y:80,vx:-180,vy:85});step(g,1/30);assert.equal(a.vx,180);assert.equal(a.vy,85)
- Object.assign(a,{x:375-a.r,y:100,vx:220,vy:12});step(g,1/30);assert.equal(a.vx,-220);assert.equal(a.vy,12)
- g.time=1.18;step(g,1/30);assert.ok(frame(g).weapons.length>0);assert.equal(a.weapon,null)
- g.time=12;step(g,1/30);const m=frame(g).margin;assert.ok(m>0)
- g.time=22;step(g,1/30);assert.ok(frame(g).margin>m);assert.ok(g.balls.every(p=>p.x>=g.margin+p.r&&p.y>=g.margin+p.r))
 })

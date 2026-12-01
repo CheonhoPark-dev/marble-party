@@ -129,6 +129,58 @@ export function arena(canvas) {
     ctx.strokeStyle=hot?'#ffa1bf':'#f8c777';ctx.lineWidth=5;ctx.strokeRect(x,y,w,height)
     label(hot?'위험':'예고',x+w/2,y+height/2,18,hot?'#fff':'#ffe4ab');ctx.restore()
   }
+  function stackField(f,t){
+    grid(14,11,'#5877ac26')
+    const {cells,warning,falling}=f.stack
+    const fills=['#694fbb','#286f9c','#34887d','#a46b5e','#835c9d']
+    function block(b,y,active){
+      const {x,size}=b
+      ctx.fillStyle=active?'#bf4767':fills[b.shade];ctx.fillRect(x+1,y+1,size-2,size-2)
+      ctx.strokeStyle=active?'#ffb1c2':'#b8c8ef';ctx.lineWidth=active?3:1.25;ctx.strokeRect(x+2,y+2,size-4,size-4)
+      line(x+5,y+5,x+size-5,y+5,active?'#ffe0b8':'#e4e8ff',2)
+    }
+    for(const b of cells)block(b,b.y,false)
+    if(warning){
+      const xs=new Set(warning.cells.map(b=>b.x))
+      for(const x of xs){
+        ctx.fillStyle='#ffcb5934';ctx.fillRect(x,0,60,H)
+        ctx.save();ctx.beginPath();ctx.rect(x,0,60,H);ctx.clip()
+        for(let y=-60;y<H;y+=28)line(x,y+60,x+60,y,'#ffcc6644',2)
+        ctx.restore()
+      }
+      for(const {x,y,size} of warning.cells){ctx.strokeStyle='#ffd078';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,size-4,size-4)}
+      label('▼',Math.min(...xs)+(Math.max(...xs)-Math.min(...xs)+60)/2,26,22,'#ffdb89')
+    }
+    for(const [i,b] of (falling?.cells??[]).entries()){
+      const old=prev?.stack?.falling?.id===falling.id?prev.stack.falling.cells[i]:null
+      block(b,old?old.y+(b.y-old.y)*t:b.y,true)
+    }
+  }
+  function tagField(f){
+    const m=f.margin
+    ctx.fillStyle='#161022';ctx.fillRect(0,0,W,H)
+    ctx.fillStyle='#222238';ctx.fillRect(m,m,W-2*m,H-2*m)
+    ctx.save();ctx.beginPath();ctx.rect(m,m,W-2*m,H-2*m);ctx.clip();grid(24,12,'#ffa06721');ctx.restore()
+    ctx.strokeStyle='#ffab68';ctx.lineWidth=2.5;ctx.strokeRect(m+1,m+1,W-2*m-2,H-2*m-2)
+  }
+  function drawFuse(x,y,b,remaining){
+    const hot=remaining!==null&&remaining<=1.2,tint=hot?'#ff698e':remaining===null?'#d1c1ef':'#ffd276'
+    const tx=Math.max(29,Math.min(W-29,x)),ty=Math.max(16,y-b.r-19)
+    circle(x,y,b.r+7,'transparent',tint,3)
+    ctx.fillStyle='#1c1526';ctx.fillRect(tx-25,ty-12,50,24)
+    ctx.strokeStyle=tint;ctx.lineWidth=1.4;ctx.strokeRect(tx-25,ty-12,50,24)
+    label(remaining===null?'미점화':`${(Math.ceil(remaining*10)/10).toFixed(1)}`,tx,ty,remaining===null?12:17,tint)
+  }
+  function tagEffect(e,age){
+    const t=age/(e.type==='tag-burst'?660:380), burst=e.type==='tag-burst'
+    ctx.save();ctx.globalAlpha=Math.max(0,1-t)
+    circle(e.x,e.y,13+(burst?88:29)*t,'transparent',burst?'#ff7298':'#ffd276',burst?5:2.4)
+    if(burst)for(let i=0;i<16;i++){
+      const a=2*Math.PI*i/16+e.seq, dx=Math.cos(a),dy=Math.sin(a),r=16+(45+i%4*9)*t
+      line(e.x+dx*r,e.y+dy*r,e.x+dx*(r+12),e.y+dy*(r+12),i%2?'#ff9dbe':'#ffe6a2',3)
+    }
+    ctx.restore()
+  }
   function ringField(rings,previous,t,now) {
     const colors=['#9b83ff','#759bff','#df78ff','#58d8ff','#ff86c4','#76abff','#b1a0ff']
     const disk=ctx.createRadialGradient(W/2,H/2,20,W/2,H/2,204)
@@ -164,58 +216,71 @@ export function arena(canvas) {
       ctx.restore()
     }
   }
-  const toys={dagger:[33,'#8beeff','단검'],sword:[49,'#7affcd','장검'],hammer:[53,'#ffe58a','해머'],saw:[64,'#ff9dce','톱']}
-  function toyShape(type,angle,x,y,color,held=true){
-    const [reach,tint]=toys[type], end=held?reach:32+reach*.28
+  function dagger(x,y,angle,color){
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.lineCap='round';ctx.lineJoin='round'
-    const start=held?13:0
-    line(start,0,start+12,0,'#a37aae',5)
-    if(!reduce.matches){ctx.shadowColor=color;ctx.shadowBlur=7}
-    if(type==='hammer'){
-      line(start+8,0,end-5,0,color,5);ctx.fillStyle=tint;ctx.fillRect(end-12,-11,14,22)
-      line(end-10,-8,end-10,8,'#fff9e4',2)
-    }else if(type==='saw'){
-      line(start+10,0,end-4,0,tint,13)
-      for(let i=start+17;i<end;i+=6){line(i,-8,i+2,-5,'#fff2f8',2);line(i,8,i+2,5,'#fff2f8',2)}
-      line(start+11,0,end-3,0,color,4)
-    }else{
-      line(start+7,-5,start+7,5,color,3)
-      ctx.beginPath();ctx.moveTo(start+9,-4);ctx.lineTo(end-5,-3);ctx.lineTo(end,0);ctx.lineTo(end-5,3);ctx.lineTo(start+9,4);ctx.closePath();ctx.fillStyle=tint;ctx.fill()
-      line(start+10,0,end-4,0,'#fffaff',1.7)
+    if(!reduce.matches){ctx.shadowColor=color;ctx.shadowBlur=9}
+    line(-11,0,1,0,'#9d78f6',5);line(1,-5,1,5,color,3)
+    ctx.fillStyle='#ecfbff';ctx.beginPath();ctx.moveTo(3,-4);ctx.lineTo(15,-3);ctx.lineTo(21,0);ctx.lineTo(15,3);ctx.lineTo(3,4);ctx.closePath();ctx.fill();ctx.restore()
+  }
+  function hammer(x,y,angle,charged){
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.lineCap='round'
+    const hue=charged?'#ffdb55':'#a89bd3'
+    if(charged&&!reduce.matches){ctx.shadowColor=hue;ctx.shadowBlur=15}
+    line(-12,0,9,0,charged?'#ffeaa1':'#8d79ac',5)
+    ctx.fillStyle=hue;ctx.fillRect(7,-9,15,18)
+    ctx.strokeStyle=charged?'#fffad3':'#e6dbff';ctx.lineWidth=2;ctx.strokeRect(7,-9,15,18)
+    line(11,-6,11,6,charged?'#fffdea':'#5d4e80',2);ctx.restore()
+  }
+  function lance(x,y,angle,length=46){
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle)
+    if(!reduce.matches){ctx.shadowColor='#5bedff';ctx.shadowBlur=9}
+    line(0,0,length-11,0,'#6fddff',3)
+    ctx.fillStyle='#e2fbff';ctx.beginPath();ctx.moveTo(length,0);ctx.lineTo(length-13,-5);ctx.lineTo(length-10,0);ctx.lineTo(length-13,5);ctx.closePath();ctx.fill();ctx.restore()
+  }
+  function boomerang(x,y,angle){
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.lineCap='round';ctx.lineJoin='round'
+    if(!reduce.matches){ctx.shadowColor='#ffa059';ctx.shadowBlur=10}
+    line(-11,6,0,-7,'#ffad66',5);line(0,-7,12,5,'#ffd793',5)
+    line(-8,4,0,-5,'#fff5d5',1.6);ctx.restore()
+  }
+  function duelField(d,now){
+    const {room:start,arena,gate,knife,walls,floor,bounds}=d
+    for(const r of floor){ctx.fillStyle=r===start||r.x===start.x&&r.y===start.y?'#584315':r.y===arena.y?'#151635':'#253054';ctx.fillRect(r.x,r.y,r.w,r.h)}
+    ctx.save();ctx.beginPath();for(const r of floor)ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();grid(28,15,'#c7bbff17');ctx.restore()
+    for(const [x,y,x2,y2] of walls){const gold=x<=start.x+start.w&&y<start.y+start.h&&y2<=start.y+start.h;line(x,y,x2,y2,gold?'#fcd25b48':'#8b6eff45',7);line(x,y,x2,y2,gold?'#f8d36c':'#a891fa',2)}
+    label('출발 구역',145,151,15,'#ffe39d')
+    if(!bounds)label(gate.hp?'전투 아레나 · 게이트 잠김':'전투 아레나',120,400,15,'#b3a6fe')
+    if(bounds){const {x,y,w,h}=bounds;ctx.fillStyle='#0a0919da';ctx.fillRect(arena.x,arena.y,arena.w,y-arena.y);ctx.fillRect(arena.x,y+h,arena.w,arena.y+arena.h-y-h);ctx.fillRect(arena.x,y,x-arena.x,h);ctx.fillRect(x+w,y,arena.x+arena.w-x-w,h);ctx.strokeStyle='#ff67b5';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h)}
+    if(gate.hp){
+      const {x,y,w,h,hp,max}=gate, p=1-hp/max, flash=effects.some(e=>e.type==='gate-hit'&&now-e.at>=0&&now-e.at<85)
+      ctx.fillStyle=flash?'#fff0ac':`hsl(${48*(1-p)} 84% ${57-p*12}%)`;ctx.fillRect(x,y,w,h)
+      ctx.strokeStyle='#fff5db';ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,w-2,h-2);label(String(hp),x+w/2,y+h/2+1,28,'#190f26')
     }
+    if(knife){
+      const tint={hammer:'#ffe499',lance:'#6eebff',boomerang:'#ffc087'}[d.weapon]??'#7efce7'
+      circle(knife.x,knife.y,23,tint+'2c',tint,2)
+      if(d.weapon==='hammer')hammer(knife.x-6,knife.y,-.6,false)
+      else if(d.weapon==='lance')lance(knife.x-14,knife.y+6,-.5,31)
+      else if(d.weapon==='boomerang')boomerang(knife.x,knife.y,-.35)
+      else dagger(knife.x-4,knife.y+1,-.48,'#73fff0')
+    }
+    if(d.flight){
+      const p=d.flight, old=prev?.duel?.flight??p
+      const k=Math.min(1,Math.max(0,(now-received)/interval)), x=old.x+(p.x-old.x)*k,y=old.y+(p.y-old.y)*k
+      const tint=p.returning?'#fff1b2':'#ffab65'
+      if(!reduce.matches){line(old.x,old.y,x,y,tint+'78',6)}
+      circle(x,y,14,'transparent',tint+'98',1.5)
+      boomerang(x,y,reduce.matches?0:now*.018)
+    }
+  }
+  const duelEffectLife=e=>['tag-burst','stack-out'].includes(e.type)?660:e.type==='winner'?1800:e.type==='gate-break'?700:e.type==='shatter'?540:380
+  function duelParticles(e,age){
+    const duration=duelEffectLife(e),t=age/duration,count=e.type==='winner'?36:e.type==='gate-break'?24:10
+    const palette=e.type==='winner'?[NEON[e.slot],'#ffe271','#80ffda','#ff83ca','#fef7ff']:(e.type.startsWith('gate')||e.type==='charge')?['#ffe07a','#ff6d7d','#fff6e0']:[NEON[e.slot]??'#7efce7','#fff5ec','#ae92ff']
+    ctx.save();ctx.globalAlpha=Math.min(1,(1-t)*2.3)
+    for(let i=0;i<count;i++){const a=i*2.399+e.seq*.37,d=(22+((i*17)%48))*(e.type==='winner'?2.5:1)*t,x=e.x+Math.cos(a)*d,y=e.y+Math.sin(a)*d+28*t*t,size=2+(i%4)*(1-t)
+      ctx.fillStyle=palette[i%palette.length];ctx.beginPath();ctx.moveTo(x+Math.cos(a)*size*1.5,y+Math.sin(a)*size*1.5);ctx.lineTo(x+Math.cos(a+2)*size,y+Math.sin(a+2)*size);ctx.lineTo(x+Math.cos(a-2)*size,y+Math.sin(a-2)*size);ctx.closePath();ctx.fill()}
     ctx.restore()
-  }
-  function duelField(f,now){
-    grid(14,8,'#6a58b838')
-    const m=f.margin
-    ctx.fillStyle='#090715aa';ctx.fillRect(0,0,W,m);ctx.fillRect(0,H-m,W,m)
-    ctx.fillRect(0,m,m,H-2*m);ctx.fillRect(W-m,m,m,H-2*m)
-    ctx.strokeStyle='#b56cff';ctx.lineWidth=2;ctx.strokeRect(m+2,m+2,W-2*m-4,H-2*m-4)
-    for(const p of f.blocks){
-      ctx.fillStyle=p.hp===3?'#362351':'#492443';ctx.fillRect(p.x,p.y,p.w,p.h)
-      ctx.strokeStyle=p.hp===3?'#bc84f4':'#f18fcb';ctx.lineWidth=2;ctx.strokeRect(p.x,p.y,p.w,p.h)
-      for(let i=0;i<p.hp;i++)ctx.fillRect(p.x+5+i*5,p.y+5,3,3)
-      if(p.hp<3){const x=p.x+p.w*.52,y=p.y+p.h*.55;line(x-7,y-7,x+1,y,'#ffe5fc',1);line(x+1,y,x+5,y+7,'#ffe5fc',1)}
-    }
-    for(const drop of f.weapons){
-      const [,tint,name]=toys[drop.type]
-      circle(drop.x,drop.y,24,tint+'1f',tint+'a8',1.4)
-      toyShape(drop.type,-.45,drop.x-18,drop.y+4,tint,false)
-      label(name,drop.x,drop.y+32,14,tint)
-    }
-    if(!reduce.matches)for(const e of effects){
-      const age=now-e.at;if(e.type!=='crumble'||age<0||age>360)continue
-      const t=age/360;ctx.globalAlpha=1-t;ctx.fillStyle='#ffb9f2'
-      for(let i=0;i<12;i++){const a=i*Math.PI/6;ctx.fillRect(e.x+Math.cos(a)*(10+29*t),e.y+Math.sin(a)*(9+25*t),5,4)}
-      ctx.globalAlpha=1
-    }
-  }
-  function duelBlade(b,last,t,x,y){
-    const angle=last.blade+((b.blade-last.blade+3*Math.PI)%(2*Math.PI)-Math.PI)*t
-    toyShape(b.weapon,angle,x,y,NEON[b.slot])
-  }
-  function duelHearts(b,x,y){
-    for(let i=0;i<5;i++){ctx.fillStyle=i<b.hp?NEON[b.slot]:'#302447';ctx.fillRect(x-15+i*6,y+b.r+8,4,4)}
   }
   function territory(f) {
     const {cols,rows}=f.tileGrid
@@ -256,12 +321,15 @@ export function arena(canvas) {
     if(!f){lobby();return}
     const t=Math.min(1,Math.max(0,(now-received)/interval))
     if(room.mode==='race') course(f)
+    else if(room.mode==='stack')stackField(f,t)
+    else if(room.mode==='tag')tagField(f)
     else if(room.mode==='survival') hazardField(f)
-    else if(room.mode==='duel') duelField(f,now)
+    else if(room.mode==='duel') duelField(f.duel,now)
     else if(room.mode==='ring') ringField(f.rings,opening?null:prev?.rings,t,now)
     else territory(f)
+    let activeFuse
     for(const [i,b] of f.balls.entries()) {
-      if(!b.alive){trails.delete(b.id);label('×',b.x,b.y,19,COLORS[b.slot]+'bb');continue}
+      if(!b.alive){trails.delete(b.id);if(f.duel)circle(b.x,b.y,12,NEON[b.slot]+'22',NEON[b.slot],2);label('×',b.x,b.y,19,f.duel?NEON[b.slot]:COLORS[b.slot]+'bb');continue}
       const last=(!opening && prev?.balls[i])||b, x=last.x+(b.x-last.x)*t, y=last.y+(b.y-last.y)*t
       const powered=room.phase==='running'&&!!b.effect&&b.finish==null
       afterimages(b,x,y,now,powered)
@@ -275,23 +343,36 @@ export function arena(canvas) {
       }
       if(lastBreak && lastBreak.id===b.id && now>=lastBreak.at && now-lastBreak.at<850)circle(x,y,b.r+5,'transparent',NEON[b.slot],2.5)
       if(b.id===ownId)circle(x,y,b.r+6,'transparent','#fffaff',2.5)
-      if(room.mode==='duel'&&b.weapon)duelBlade(b,last,t,x,y)
+      if(f.duel&&b.weapon){
+        const angle=last.blade+((b.blade-last.blade+3*Math.PI)%(2*Math.PI)-Math.PI)*t
+        if(b.weapon==='hammer'){
+          if(b.charged)circle(x,y,b.r+6,'#ffe25233','#ffe564',3)
+          hammer(x+Math.cos(angle)*19,y+Math.sin(angle)*19,angle,b.charged)
+        }else if(b.weapon==='lance')lance(x,y,b.blade)
+        else if(b.weapon==='boomerang'){if(!f.duel.flight)boomerang(x+Math.cos(angle)*22,y+Math.sin(angle)*22,angle)}
+        else dagger(x+Math.cos(angle)*21,y+Math.sin(angle)*21,angle,NEON[b.slot])
+      }
       drawMarble(ctx,x,y,b.r,b.slot,b.x-last.x,b.y-last.y,powered||room.mode==='duel'&&!!b.weapon)
-      if(room.mode==='duel'){duelHearts(b,x,y);if(b.guard)circle(x,y,b.r+3,'transparent','#fff2cf',1.4)}
+      if(f.tag&&f.tag.holder===b.id&&room.phase==='running')activeFuse=[x,y,b,f.tag.remaining]
       if(b.effect) {
         const title=EFFECTS[b.effect], tw=title.length*14+10, tx=Math.max(tw/2,Math.min(W-tw/2,x)),ty=Math.max(12,y-b.r-13)
         ctx.fillStyle='#1b2026ed';ctx.fillRect(tx-tw/2,ty-10,tw,21);label(title,tx,ty,13,'#fff1ba')
       }
     }
-    effects=effects.filter(e=>now-e.at<(e.type==='shatter'?540:380))
+    if(activeFuse)drawFuse(...activeFuse)
+    effects=effects.filter(e=>now-e.at<duelEffectLife(e))
     if(!reduce.matches) for(const e of effects){
-      const age=now-e.at;if(age<0||age>=380)continue
+      const age=now-e.at;if(age<0)continue
+      if(e.kind==='tag'){tagEffect(e,age);continue}
+      if(e.kind==='stack'){tagEffect({...e,type:e.type==='stack-out'?'tag-burst':'stack-land'},age);continue}
+      if(e.kind==='duel'){duelParticles(e,age);continue}
+      if(age>=380)continue
       const k=age/380;ctx.globalAlpha=.75*(1-k)
       circle(e.x,e.y,12+(e.type==='item'?28:16)*k,'transparent',e.type==='out'?'#ff99bf':'#fff6d2',2)
       ctx.globalAlpha=1
       sparks(e,age,f.balls.find(b=>b.id===e.id)?.slot)
     }
-    if((room.phase==='running' || room.phase==='finished'&&room.mode==='ring') && (t<1 || effects.length || lastBreak&&now-lastBreak.at<1700)) request()
+    if((room.phase==='running' || room.phase==='finished'&&['ring','duel','tag','stack'].includes(room.mode)) && (t<1 || effects.length || lastBreak&&now-lastBreak.at<1700)) request()
   }
   function request(){if(!raf)raf=requestAnimationFrame(draw)}
   new ResizeObserver(request).observe(canvas)
@@ -307,7 +388,7 @@ export function arena(canvas) {
         return {...event, delay: interval * Math.max(0, Math.min(1, progress))}
       })
       for (const e of timed) {const effect={...e,at:now+e.delay};effects.push(effect);if(e.type==='shatter')lastBreak=effect}
-      effects = effects.slice(-16)
+      effects = effects.slice(-32)
       request()
       return timed
     }

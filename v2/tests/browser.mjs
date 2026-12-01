@@ -52,14 +52,26 @@ try{
   await phone.reload();await includes(phone,'position','세로 1');await host.reload();await includes(host,'count','2명 연결');assert.equal(await host.locator('#ranking .row').count(),2)
   await host.setViewportSize({width:320,height:700});await fits(host);await host.setViewportSize({width:1365,height:900})
   const phoneURL=phone.url(),origin=await phone.evaluate(()=>performance.timeOrigin)
-  for(const [i,mode] of ['territory','race','survival','ring','duel','random'].entries()){
+  for(const [i,mode] of ['territory','race','survival','ring','duel','tag','stack','random'].entries()){
     await host.locator(mode==='random'?'#random':`[data-mode=${mode}]`).click()
     if(mode!=='random')await host.waitForFunction(m=>document.querySelector(`[data-mode="${m}"]`).getAttribute('aria-pressed')==='true',mode)
-    await host.locator('#start').click();await includes(host,'phase','출발 준비');await includes(phone,'player-status','잠겼');assert.ok(await phone.locator('[data-key=ArrowRight]').isDisabled());assert.ok(await phone.locator('.dpad').isHidden());if(i===0){assert.ok(await phone.locator('#phone-board').isVisible());assert.deepEqual(await host.evaluate(()=>audit.state.layout),await phone.evaluate(()=>audit.state.layout));await shot(host,'countdown');await shot(phone,'phone-watch')}await includes(host,'phase','경기 중')
+    if(mode==='duel'){
+      for(const weapon of ['hammer','lance','boomerang']){
+        await host.locator(`[data-weapon=${weapon}]`).click()
+        await host.locator(`[data-weapon=${weapon}][aria-pressed=true]`).waitFor()
+        await phone.waitForFunction(w=>audit.state.layout?.duel?.weapon===w,weapon)
+      }
+    }
+    await host.locator('#start').click();await includes(host,'phase','출발 준비');
+    if(mode==='duel'){
+      assert.equal(await host.evaluate(()=>audit.state.layout.duel.weapon),'boomerang')
+      assert.ok(await host.locator('#duel-weapons').isHidden())
+    }
+    await includes(phone,'player-status','잠겼');assert.ok(await phone.locator('[data-key=ArrowRight]').isDisabled());assert.ok(await phone.locator('.dpad').isHidden());if(i===0){assert.ok(await phone.locator('#phone-board').isVisible());assert.deepEqual(await host.evaluate(()=>audit.state.layout),await phone.evaluate(()=>audit.state.layout));await shot(host,'countdown');await shot(phone,'phone-watch')}await includes(host,'phase','경기 중')
     if(i===0){await phone.evaluate(()=>window.audit.sockets.at(-1).close());await phone.waitForFunction(()=>window.audit.sockets.length>=2&&document.querySelector('#connection').textContent==='연결됨');await includes(phone,'position','세로 1')}
     await host.waitForFunction(()=>document.querySelector('#ranking .row .bar'))
     await host.waitForFunction(n=>window.audit.frame?.round===n && window.audit.frame.time>=1.75,i+1)
-    await shot(host,`game-${mode}`);const actual=await host.locator('#mode-title').innerText();assert.ok(['컬러 점령전','장애물 레이스','자동 생존전','회전 링 탈출','네온 무기 난투'].includes(actual))
+    await shot(host,`game-${mode}`);const actual=await host.locator('#mode-title').innerText();assert.ok(['컬러 점령전','장애물 레이스','자동 생존전','회전 링 탈출','네온 무기 난투','시한폭탄 술래잡기','낙하 블록 생존전'].includes(actual))
     await includes(host,'phase','경기 종료');await includes(phone,'player-status','위');assert.ok(await host.locator('#overlay-value').innerText());assert.ok(await host.locator('#overlay').evaluate(el=>el.parentElement.classList.contains('arena-column')));assert.ok(await host.locator('#ranking .row[data-rank="1"]').count());assert.equal(await host.locator('#ranking .row').count(),2)
     if(i===0){await shot(host,'result');await host.locator('#mute').click();assert.equal(await host.locator('#mute').getAttribute('aria-pressed'),'true');await host.locator('#mute').click();await host.locator('#volume').fill('36');await includes(host,'volume-label','36%')}
     await host.locator('#next').click();await includes(host,'phase','시작 대기');await phone.waitForFunction(()=>!document.querySelector('[data-key=ArrowRight]').disabled);assert.equal(phone.url(),phoneURL);assert.equal(await phone.evaluate(()=>performance.timeOrigin),origin)

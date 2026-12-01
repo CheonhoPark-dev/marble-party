@@ -30,8 +30,8 @@ test('HTTP + sockets: host authority, room isolation, QR, move, lock, reconnect,
   a.send('start');assert.match((await a.wait(errorMessage)).message,/진행자/)
   otherHost.send('start');assert.match((await otherHost.wait(errorMessage)).message,/2명/)
   const wrong=client(base,{...first,code:other.code});assert.equal((await once(wrong.ws,'close'))[0],4003)
-  host.send('select',{mode:'random'});await host.wait(m=>state('lobby')(m)&&['territory','race','survival','ring','duel'].includes(m.mode))
-  for(const [i,mode] of ['territory','race','survival','ring','duel'].entries()){
+  host.send('select',{mode:'random'});await host.wait(m=>state('lobby')(m)&&['territory','race','survival','ring','duel','tag','stack'].includes(m.mode))
+  for(const [i,mode] of ['territory','race','survival','ring','duel','tag','stack'].entries()){
     host.send('select',{mode});const preview=await host.wait(m=>state('lobby')(m)&&m.mode===mode&&m.round===i+1&&m.players.length===2&&m.players.every(p=>p.online)&&m.players[0].x===0);assert.ok(preview.layout?.balls.length===2,'show the real spawn layout before start')
     host.send('start');s=await host.wait(m=>state('countdown')(m)&&m.round===i+1);const phone=await a.wait(m=>state('countdown')(m)&&m.round===i+1);assert.equal(s.startsAt,phone.startsAt);assert.equal(s.mode,mode);assert.deepEqual(s.layout,preview.layout);assert.deepEqual(phone.layout,preview.layout)
     a.send('move',{key:'ArrowDown'});assert.match((await a.wait(errorMessage)).message,/잠겼/);assert.equal((await post(base,join,{name:'늦음'})).status,409)
@@ -65,4 +65,22 @@ test('12 connected players start together, re-authenticate host mid-round and ke
   await host.wait(state('running'));host.ws.close();await once(host.ws,'close');host=client(base,r);await host.wait(state('running'));assert.equal((await host.wait(m=>m.type==='frame')).balls.length,12)
   const result=await host.wait(state('finished'));assert.equal(result.result.length,12);host.send('next');const lobby=await clients[0].wait(m=>state('lobby')(m)&&m.round===2)
   assert.equal(new Set(lobby.players.map(s=>s.slot)).size,12);assert.equal(new Set(lobby.players.map(s=>s.id)).size,12)
+})
+
+
+test('eight-player cup locks the roster and awards each round exactly once',async t=>{
+ const base=await fixture(t,{grace:10}), h=await api(base,'/api/rooms'),host=client(base,h),join=`/api/rooms/${h.code}/join`
+ const creds=[],clients=[]
+ for(let i=0;i<8;i++){creds.push(await api(base,join,{name:`구슬 ${i}`}));clients.push(client(base,creds[i]));await clients[i].wait(m=>state('lobby')(m)&&m.players[i]?.online)}
+ host.send('cup',{enabled:true});await host.wait(m=>state('lobby')(m)&&m.cup&&m.mode==='race')
+ for(const [i,mode] of ['race','duel','territory'].entries()){
+  host.send('start');const started=await host.wait(m=>state('countdown')(m)&&m.cup?.index===i);assert.equal(started.mode,mode);assert.deepEqual(started.entrants,creds.map(c=>c.id))
+  const result=await host.wait(m=>state('finished')(m)&&m.cup?.index===i)
+  assert.equal(result.cup.standings.reduce((sum,r)=>sum+r.total,0),28*(i+1));assert.equal(result.cup.complete,i===2)
+  if(i===0){clients[0].ws.close();await once(clients[0].ws,'close')}
+  host.send('next');const lobby=await host.wait(m=>state('lobby')(m)&&m.round===i+2)
+  if(i<2){assert.equal((await post(base,join,{name:'늦음'})).status,409);host.send('select',{mode:'ring'});await host.wait(errorMessage)}
+  if(i===1){clients[0]=client(base,creds[0]);const s=await clients[0].wait(m=>state('lobby')(m)&&m.cup?.index===2);assert.ok(s.cup.standings.some(r=>r.id===creds[0].id));assert.equal(s.players[0].slot,0)}
+  if(i===2){assert.equal(lobby.cup,null);assert.equal((await post(base,join,{name:'다음 컵'})).status,201)}
+ }
 })

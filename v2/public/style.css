@@ -1645,3 +1645,47 @@ body{background:radial-gradient(ellipse at 50% 4%,#1b1233,transparent 54%),var(-
 @media(max-width:600px){#host:not([data-phase=lobby]) #ranking .row{grid-column:span 3}#host:not([data-phase=lobby]) #ranking .score-lead{grid-template-columns:auto auto minmax(0,1fr)}#host:not([data-phase=lobby]) #ranking .score-lead small{grid-column:3}.ring-callout{align-items:flex-start;flex-wrap:wrap}#ring-breakers{justify-content:flex-start}}
 
 .glyph.duel i{width:28px;height:6px;display:block;border-radius:3px;background:#ffc6ec;box-shadow:0 0 12px #ff4cc0;transform:rotate(-40deg)}
+
+.kill-feed{position:absolute;top:8px;right:8px;display:grid;justify-items:end;gap:5px;z-index:2;pointer-events:none;max-width:94%}
+.kill-feed[hidden]{display:none}
+.kill-entry{display:flex;align-items:center;gap:5px;max-width:100%;padding:4px 8px;border:1px solid #bf9df880;border-radius:6px;background:#130d2bef;color:#fff5ff;font-weight:800;font-size:clamp(11px,1.45vw,17px);transition:opacity 1s linear}
+.kill-entry.fading{opacity:0}.kill-icon{width:22px;height:22px;flex:0 0 22px}.kill-dagger{padding:0 3px}.kill-name{max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kill-name.victim{color:#edbdd2}
+@media(prefers-reduced-motion:reduce){.kill-entry{transition:none}}
+#overlay[data-kind="finished"] #overlay-label{font-size:clamp(18px,2.4vw,32px);font-weight:900}
+
+.duel-weapons:not([hidden]){display:grid;gap:7px;margin:10px 0;color:#ffe49c}
+.duel-weapons>div{display:flex;gap:7px;flex-wrap:wrap}
+.duel-weapons button[aria-pressed="true"],.duel-weapons button[aria-pressed="true"]:hover:enabled{border-color:#ffe287;color:#fff0b2;background:#514025;box-shadow:inset 0 0 0 1px #ffe287}
+.duel-weapons button[aria-pressed="true"]::after{content:' ✓';font-size:.85em}
+
+
+/* The Cup keeps the arena below a separate, compact cumulative scoreboard. */
+#cup-toggle{margin-bottom:10px;border-color:#a1834b;color:#ffe8a2}
+.cup-panel:not([hidden]){display:grid;gap:10px;border:1px solid #aa8d54;border-radius:9px;background:#171326;padding:clamp(10px,2vw,18px);color:#fff5dc}
+.cup-panel h2,.cup-panel h3,.cup-panel p{margin:0}
+.cup-panel h2{font-size:clamp(17px,2vw,25px);color:#ffe492}
+.cup-stages,.cup-standings{list-style:none;padding:0;margin:0}
+.cup-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.cup-stages li{font-size:clamp(10px,1.35vw,15px);padding:6px;color:#c9badc;border:1px solid #50516b;border-radius:5px}
+.cup-stages li[aria-current=step]{color:#fff1be;border-color:#ffcf6a;background:#494025}
+.cup-stages .settled:not([aria-current]){color:#aef6d8}
+.cup-panel[data-phase=running] #cup-score-heading,.cup-panel[data-phase=running] #cup-standings,.cup-panel[data-phase=countdown] #cup-score-heading,.cup-panel[data-phase=countdown] #cup-standings{display:none}
+.cup-standings:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.cup-row{display:grid;grid-template-columns:2.6rem 22px minmax(0,1fr) auto;align-items:center;gap:5px;padding:4px 7px;border-inline-start:3px solid var(--c);background:#221c36;border-radius:4px}
+.cup-row[data-rank="1"]{background:#3d302f}.cup-row .score-marble{width:22px;height:22px}.cup-name,.cup-winner b{overflow-wrap:anywhere}.cup-total{white-space:nowrap;color:#ffe092}
+.cup-change{grid-column:3/-1;font-size:.8rem;color:#d9ccef;overflow-wrap:anywhere}
+.cup-event-winner{font-size:.92rem;color:#e3dbfa;overflow-wrap:anywhere}
+.cup-champion:not([hidden]){display:grid;gap:4px;background:#392b25;border:1px solid #e5be67;padding:8px 11px;border-radius:6px}
+.cup-champion h3{font-size:clamp(18px,2.6vw,32px);color:#ffdc79}.cup-winner{display:flex;align-items:center;gap:8px;font-size:clamp(15px,2vw,24px)}.cup-winner .score-marble{width:24px;height:24px}.cup-winner span{font-size:.8em;color:#ffe092}
+@media(max-width:530px){.cup-standings:not([hidden]){grid-template-columns:1fr}.cup-row{grid-template-columns:2rem 22px minmax(0,1fr) auto}}
+
+
+.tag-status:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:9px;padding:6px 10px;background:#231b30;border:1px solid #df9d64;border-radius:5px;color:#ffdb9f;font-size:clamp(13px,1.6vw,18px)}
+.tag-status.urgent{border-color:#ff759c;background:#392036;color:#ffc1d0}
+#tag-holder{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
+#tag-holder span{color:#decde4;white-space:nowrap;font-size:.78em}
+.tag-icon{width:24px;height:24px;flex:none}
+#tag-fuse{font-size:1.28em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.glyph.tag i{background:#ffab69;border-radius:50%;box-shadow:0 0 10px #ff976e}
+
+.glyph.stack i{width:13px;height:13px;background:#ab8bff;box-shadow:13px 0 #ff829a,13px -13px #ff829a;border-radius:2px;transform:translate(-6px,5px)}

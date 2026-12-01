@@ -6,6 +6,9 @@ import QRCode from 'qrcode'
 import { WebSocket, WebSocketServer } from 'ws'
 import { COLORS, DURATIONS, MODES, createRound, moveSeat, step, frame, ranking } from './engine.mjs'
 
+import {CUP_MODES, createCup, settleCup, cupState} from './cup.mjs'
+import {DUEL_WEAPONS} from './duel.mjs'
+
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/
 const secret = () => randomBytes(32).toString('base64url')
@@ -70,13 +73,14 @@ export async function startServer(options = {}) {
   function requireOrigin(req) {
     if (req.headers.origin && req.headers.origin !== origin(req)) throw fail(403, '같은 주소에서 다시 접속해 주세요.')
   }
+  const entrantsFor=r=>r.cup?.roster?r.seats.filter(s=>r.cup.roster.includes(s.id)):r.seats.filter(s=>s.ws)
   function state(r) {
-    const ready = r.phase === 'lobby' ? r.seats.filter(s => s.ws) : []
+    const ready = r.phase === 'lobby' ? entrantsFor(r) : []
     const opening = r.phase === 'countdown' ? r.game : ready.length >= 2
-      ? createRound(r.mode, ready, {duration: duration ?? DURATIONS[r.mode], random: () => .5}) : null
+      ? createRound(r.mode, ready, {duration: duration ?? DURATIONS[r.mode], random: () => .5, duelWeapon:r.duelWeapon}) : null
     const layout = opening ? {...frame(opening), events: []} : null
-    return {type: 'state', code: r.code, phase: r.phase, mode: r.mode, round: r.round, joinUrl: r.joinUrl,
-      layout, now: Date.now(), startsAt: r.startsAt, duration: r.game?.duration ?? duration ?? DURATIONS[r.mode],
+    return {type: 'state', code: r.code, phase: r.phase, mode: r.mode, duelWeapon:r.duelWeapon, round: r.round, joinUrl: r.joinUrl,
+      layout, cup:cupState(r.cup), now: Date.now(), startsAt: r.startsAt, duration: r.game?.duration ?? duration ?? DURATIONS[r.mode],
       players: r.seats.map(s => ({id: s.id, slot: s.slot, name: s.name, color: COLORS[s.slot], x: s.x, y: s.y, online: !!s.ws})),
       entrants: r.game?.balls.map(b => b.id) ?? [], result: r.phase === 'finished' ? ranking(r.game) : null}
   }
@@ -90,8 +94,8 @@ export async function startServer(options = {}) {
     let code
     do { code = Array.from({length: 6}, () => ALPHABET[randomInt(ALPHABET.length)]).join('') } while (rooms.has(code))
     const now = Date.now()
-    const r = {code, host: {token: secret(), ws: null}, seats: [], phase: 'lobby', mode: 'territory', round: 1,
-      game: null, startsAt: null, lastAction: now, joinUrl: `${base}/?room=${code}`, lastFrame: 0}
+    const r = {code, host: {token: secret(), ws: null}, seats: [], phase: 'lobby', mode: 'territory', duelWeapon:'dagger', round: 1,
+      game: null, cup:null, startsAt: null, lastAction: now, joinUrl: `${base}/?room=${code}`, lastFrame: 0}
     rooms.set(code, r)
     return r
   }
@@ -122,6 +126,7 @@ export async function startServer(options = {}) {
         requireOrigin(req)
         const name = cleanName((await readBody(req)).name)
         if (!rooms.has(r.code)) throw fail(404, '방이 만료됐어요.')
+        if (r.cup?.roster) throw fail(409, '마블컵 참가 명단이 잠겼어요. 다음 컵에서 참가해 주세요.')
         if (r.phase !== 'lobby') throw fail(409, '경기가 진행 중이에요. 다음 라운드 대기실에서 참가해 주세요.')
         if (r.seats.length >= 12) throw fail(409, '참가석 12개가 모두 찼어요.')
         const slot = COLORS.findIndex((_, i) => !r.seats.some(s => s.slot === i))
@@ -174,19 +179,30 @@ export async function startServer(options = {}) {
       if (owner.ws !== ws) return
       if (m.type === 'move' && owner !== r.host) {
         if (r.phase !== 'lobby') return notice('출발 위치가 잠겼어요. 큰 화면을 봐주세요.')
-        const err = moveSeat(r.seats, owner, m.key)
+        if(r.cup?.roster&&!r.cup.roster.includes(owner.id))return notice('이번 마블컵은 큰 화면에서 관전해 주세요.')
+        const err = moveSeat(r.cup?.roster?entrantsFor(r):r.seats, owner, m.key)
         if (err) return notice(err)
         r.lastAction = Date.now(); broadcast(r); notice('출발 위치를 옮겼어요.', true); return
       }
       if (owner !== r.host) return notice('진행자만 경기를 제어할 수 있어요.')
       if (m.type === 'next' && r.phase === 'finished') {
         r.round++; r.phase = 'lobby'; r.game = null; r.startsAt = null
-      } else if (m.type === 'select' && r.phase === 'lobby' && (MODES.includes(m.mode) || m.mode === 'random')) {
+        if(r.cup){
+          if(r.cup.index===CUP_MODES.length-1){r.mode=r.cup.previousMode;r.cup=null}
+          else r.mode=CUP_MODES[++r.cup.index]
+        }
+      } else if(m.type==='cup'&&typeof m.enabled==='boolean'&&r.phase==='lobby'&&!r.cup?.roster){
+        if(m.enabled&&!r.cup){r.cup=createCup(r.mode);r.mode=CUP_MODES[0]}
+        if(!m.enabled&&r.cup){r.mode=r.cup.previousMode;r.cup=null}
+      } else if (m.type === 'select' && r.phase === 'lobby' && !r.cup && (MODES.includes(m.mode) || m.mode === 'random')) {
         r.mode = m.mode === 'random' ? MODES[randomInt(MODES.length)] : m.mode
+      } else if (m.type === 'duel-weapon' && r.phase === 'lobby' && r.mode === 'duel' && DUEL_WEAPONS.includes(m.weapon)) {
+        r.duelWeapon = m.weapon
       } else if (m.type === 'start' && r.phase === 'lobby') {
-        const entrants = r.seats.filter(s => s.ws)
+        const entrants = entrantsFor(r)
         if (entrants.length < 2) return notice('연결된 참가자가 2명 필요해요. QR이나 방 코드를 공유해 주세요.', false, 'quorum')
-        r.game = createRound(r.mode, entrants, {duration: duration ?? DURATIONS[r.mode]})
+        if(r.cup&&!r.cup.roster)r.cup.roster=entrants.map(s=>s.id)
+        r.game = createRound(r.mode, entrants, {duration: duration ?? DURATIONS[r.mode], duelWeapon:r.duelWeapon})
         r.phase = 'countdown'; r.startsAt = Date.now() + countdown
       } else return notice('현재 단계에서 사용할 수 없는 동작이에요. 대기실을 확인해 주세요.')
       r.lastAction = Date.now(); broadcast(r)
@@ -211,7 +227,7 @@ export async function startServer(options = {}) {
         for (const s of [r.host, ...r.seats]) s.ws?.close(4004, 'room expired')
         continue
       }
-      if (sweep && r.phase === 'lobby') {
+      if (sweep && r.phase === 'lobby' && !r.cup?.roster) {
         const seats = r.seats.filter(s => s.ws || now - s.away < grace)
         if (seats.length !== r.seats.length) { r.seats = seats; broadcast(r) }
       }
@@ -223,7 +239,7 @@ export async function startServer(options = {}) {
         if (r.host.ws) send(r.host.ws, {type: 'frame', round: r.round, ...frame(g), events: g.events})
         g.events.length = 0; r.lastFrame = now
       }
-      if (g.done) { r.phase = 'finished'; broadcast(r) }
+      if (g.done) { if(r.cup)settleCup(r.cup,ranking(g)); r.phase = 'finished'; r.lastAction=now; broadcast(r) }
     }
   }, 25)
   try { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve) }) }
