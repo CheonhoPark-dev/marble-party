@@ -10,6 +10,7 @@ import {CUP_MODES, createCup, settleCup, cupState} from './cup.mjs'
 import {DUEL_WEAPONS} from './duel.mjs'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const cheerEmojis = new Set(['🔥', '👏', '⚡', '😱'])
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/
 const secret = () => randomBytes(32).toString('base64url')
 const assets = new Map(Object.entries({'/': ['index.html', 'text/html'], '/style.css': ['style.css', 'text/css'],
@@ -84,10 +85,16 @@ export async function startServer(options = {}) {
       players: r.seats.map(s => ({id: s.id, slot: s.slot, name: s.name, color: COLORS[s.slot], x: s.x, y: s.y, online: !!s.ws})),
       entrants: r.game?.balls.map(b => b.id) ?? [], result: r.phase === 'finished' ? ranking(r.game) : null}
   }
-  function broadcast(r) {
-    const data = state(r)
+  function broadcast(r, data = state(r)) {
     send(r.host.ws, data)
     for (const seat of r.seats) send(seat.ws, data)
+  }
+  function sendLive(r, now) {
+    const g = r.game
+    const data = {type: 'live', round: r.round, time: Math.round(g.time * 100) / 100, duration: g.duration,
+      ranking: ranking(g), alive: g.balls.filter(b => b.alive).map(b => b.id)}
+    for (const seat of r.seats) send(seat.ws, data)
+    r.lastLive = now
   }
   function addRoom(base) {
     if (rooms.size >= 128) throw fail(503, '경기장이 가득 찼어요. 잠시 후 다시 시도해 주세요.')
@@ -174,9 +181,21 @@ export async function startServer(options = {}) {
         send(ws, {type: 'ready', role: owner === r.host ? 'host' : 'player', id: owner.id})
         broadcast(r)
         if (r.game && owner === r.host) send(ws, {type: 'frame', round: r.round, ...frame(r.game), events: []})
+        if (r.phase === 'running' && owner !== r.host) sendLive(r, Date.now())
         return
       }
       if (owner.ws !== ws) return
+      if (m.type === 'cheer' && owner !== r.host) {
+        if (!cheerEmojis.has(m.emoji)) return notice('사용할 수 없는 응원이에요.')
+        if (r.phase === 'lobby') return notice('경기가 시작되면 응원할 수 있어요.')
+        const targetId = m.targetId == null || m.targetId === '' ? owner.id : m.targetId
+        if (typeof targetId !== 'string' || !(r.game?.balls.some(b => b.id === targetId) || r.seats.some(s => s.id === targetId))) return notice('응원할 구슬을 찾을 수 없어요.')
+        const now = Date.now()
+        if (now - (owner.lastCheerAt ?? 0) < 1200) return notice('잠시 후 다시 응원할 수 있어요.')
+        owner.lastCheerAt = now; r.lastAction = now
+        broadcast(r, {type: 'cheer', id: owner.id, targetId, emoji: m.emoji, at: now})
+        return
+      }
       if (m.type === 'move' && owner !== r.host) {
         if (r.phase !== 'lobby') return notice('출발 위치가 잠겼어요. 큰 화면을 봐주세요.')
         if(r.cup?.roster&&!r.cup.roster.includes(owner.id))return notice('이번 마블컵은 큰 화면에서 관전해 주세요.')
@@ -231,10 +250,11 @@ export async function startServer(options = {}) {
         const seats = r.seats.filter(s => s.ws || now - s.away < grace)
         if (seats.length !== r.seats.length) { r.seats = seats; broadcast(r) }
       }
-      if (r.phase === 'countdown' && now >= r.startsAt) { r.phase = 'running'; broadcast(r) }
+      if (r.phase === 'countdown' && now >= r.startsAt) { r.phase = 'running'; broadcast(r); sendLive(r, now) }
       if (r.phase !== 'running') continue
       const g = r.game, elapsed = (now - r.startsAt) / 1000
       for (let i = 0; i < 12 && g.time + 1 / 30 <= elapsed && !g.done; i++) step(g, 1 / 30)
+      if (now - r.lastLive >= 400) sendLive(r, now)
       if (g.done || now - r.lastFrame >= 75) {
         if (r.host.ws) send(r.host.ws, {type: 'frame', round: r.round, ...frame(g), events: g.events})
         g.events.length = 0; r.lastFrame = now

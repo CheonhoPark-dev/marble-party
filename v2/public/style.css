@@ -1689,3 +1689,24 @@ body{background:radial-gradient(ellipse at 50% 4%,#1b1233,transparent 54%),var(-
 .glyph.tag i{background:#ffab69;border-radius:50%;box-shadow:0 0 10px #ff976e}
 
 .glyph.stack i{width:13px;height:13px;background:#ab8bff;box-shadow:13px 0 #ff829a,13px -13px #ff829a;border-radius:2px;transform:translate(-6px,5px)}
+
+#cheer-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#live-rank{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px}
+#live-summary{font-size:clamp(15px,3.8vw,18px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#live-badge{font-size:12px;padding:3px 9px}
+#live-badge[data-state=out]{background:#36192e;border-color:#945676;color:#ffb7d6}
+#cheer-target-label{font-size:14px;color:var(--muted);letter-spacing:0}
+#cheer-targets,#cheer-feed{display:flex;flex-wrap:wrap;gap:6px}
+.cheer-target,[data-cheer]{border:1px solid #65527f;background:#1c152f;font-weight:700}
+.cheer-target{display:flex;align-items:center;gap:6px;max-width:100%;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px}
+.cheer-target span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cheer-dot{width:10px;height:10px;flex:none;border-radius:50%;background:var(--c)}
+.cheer-target[aria-pressed=true]{border-color:var(--tube-cyan-edge);box-shadow:inset 0 0 0 1px var(--tube-cyan-edge);background:#203044}
+#cheer-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+[data-cheer]{min-height:44px;padding:6px 8px;border-radius:8px;font-size:15px}
+[data-cheer]:hover:enabled,.cheer-target:hover:enabled{border-color:var(--tube-cyan-edge)}
+[data-cheer]:active:enabled{background:#38264e}
+#cheer-feed:not(:empty){padding:0 0 8px}
+.cheer-entry{max-width:100%;border:1px solid #735681;border-radius:14px;padding:2px 9px;background:#251a34;color:#ffe5f4;font-size:13px;overflow-wrap:anywhere;transition:opacity .3s linear}
+.cheer-entry.fading{opacity:0}
+@media(max-width:470px){#cheer-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -1,4 +1,4 @@
-import {arena,EFFECTS,paintMarbleIcon} from './board.js'
+import {arena,EFFECTS,paintMarbleIcon,shortName} from './board.js'
 import {ArcadeAudio} from './audio.js'
 const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)]
 const modes={stack:['낙하 블록 생존전','떨어지는 블록에 닿으면 탈락! 착지한 블록은 벽이 돼요.'],tag:['시한폭탄 술래잡기','구슬끼리 튕길 때 폭탄이 넘어가요. 0초에 쥐고 있으면 탈락!'],duel:['네온 무기 난투','숫자 게이트를 부수고 내려가세요. 바닥의 무기는 단 하나!'],ring:['회전 링 탈출','바깥에서 새 링이 조여 와요. 틈이 맞는 순간 연달아 부숴 보세요.'],territory:['컬러 점령전','다른 색 벽에 튕겨 한 칸씩 점령해요. 아이템으로 여러 칸을 빼앗고, 가장 넓은 영역을 차지하면 승리!'],race:['장애물 레이스','핀을 튕겨 결승선으로! 먼저 도착하거나, 시간 안에 가장 멀리 가면 승리해요.'],survival:['자동 생존전','빗금이 켜진 위험 지대를 피하세요. 마지막까지 살아남은 구슬이 승리해요.']}
@@ -16,6 +16,8 @@ const form=$('join-form'), codeInput=form.elements.code, nameInput=form.elements
 const keys=new Set(all('[data-key]').map(b=>b.dataset.key)), board=arena($('board')), phoneBoard=arena($('phone-board'))
 let audio,session,ws,room,latest,connected=false,attempts=0,retryTimer,authTimer,stableTimer,noticeTimer
 let clockOffset=0,lastCount='',feedback='',view,rankSignature='',phoneMapSignature='',lastItem=null,breakers=[],needsPlayers=false
+const cheerButtons=all('[data-cheer]')
+let live,cheerTarget,cheerTimer,feedbackTimer
 const codePattern=/^[A-HJ-NP-Z2-9]{6}$/
 function read(key){try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}}
 function save(key,data){try{sessionStorage.setItem(key,JSON.stringify(data))}catch{}}
@@ -59,12 +61,27 @@ function connect(){
     const m=JSON.parse(data)
     if(m.type==='ready'){connected=true;clearTimeout(authTimer);clearNotice();connection('연결됨');stableTimer=setTimeout(()=>{attempts=0},8000);return}
     if(m.type==='state'){const old=room;room=m;clockOffset=m.now-Date.now()
-      if(old?.round!==m.round||old?.phase!==m.phase){feedback='';lastCount='';lastItem=null;if(m.phase==='lobby'){latest=null;breakers=[];$('kill-feed').replaceChildren()}}
+      if(old?.round!==m.round||old?.phase!==m.phase){
+        feedback='';clearTimeout(feedbackTimer);lastCount='';lastItem=null
+        if(old?.round!==m.round||m.phase==='lobby'){live=null;cheerTarget=null;$('cheer-feed').replaceChildren()}
+        if(m.phase==='lobby'){latest=null;breakers=[];$('kill-feed').replaceChildren()}
+      }
       if(session.role==='host'){
         if(view!=='host')show('host');board.state(m);renderHost()
         if(old?.phase==='running'&&m.phase==='finished')audio?.cue('result')
       }else{if(view!=='phone')show('phone');renderPhone()}
       clock();return
+    }
+    if(m.type==='live'&&session.role==='player'&&room?.phase==='running'&&room.round===m.round){
+      live=m;renderLiveRank();return
+    }
+    if(m.type==='cheer'&&room&&room.phase!=='lobby'){
+      if(session.role==='host'){board.cheer(m);addCheer(m)}
+      else if(m.id===session.id){
+        const to=m.targetId===session.id?'내 구슬에':`${player(m.targetId).name}에게`
+        playerFeedback(`${to} ${m.emoji} 응원을 보냈어요.`)
+      }
+      return
     }
     if(m.type==='frame'&&session.role==='host'){latest=m;const events=board.frame(m);audio?.events(events);const item=m.events.find(e=>e.type==='item')
       if(item){lastItem={until:performance.now()+1700,text:`${player(item.id)?.name??''} · ${EFFECTS[item.kind]}`}}
@@ -82,7 +99,7 @@ function connect(){
         }
       }
       renderRanks();clock();return}
-    if(m.type==='notice'){if(session.role==='player'){feedback=m.message;phoneStatus()}else {notice(m.message);needsPlayers=m.reason==='quorum'}}
+    if(m.type==='notice'){if(session.role==='player')playerFeedback(m.message);else {notice(m.message);needsPlayers=m.reason==='quorum'}}
   }
   socket.onclose=e=>{
     if(ws!==socket)return
@@ -104,6 +121,16 @@ function controls(){
   $('cup-toggle').disabled=!lobby||!!room?.cup?.locked
   for(const b of all('[data-key]'))b.disabled=!lobby||!cupEntrant()
   $('next').disabled=!connected||room?.phase!=='finished'
+  cheerControls()
+}
+function cheerControls(){
+  const active=connected&&session?.role==='player'&&room?.phase!=='lobby'&&cheerTarget&&!cheerTimer
+  for(const button of cheerButtons)button.disabled=!active
+}
+for(const button of cheerButtons)button.onclick=()=>{
+  if(button.disabled||!emit('cheer',{emoji:button.dataset.cheer,targetId:cheerTarget}))return
+  cheerTimer=setTimeout(()=>{cheerTimer=null;cheerControls()},1200)
+  cheerControls()
 }
 for(const b of all('[data-mode]'))b.onclick=()=>emit('select',{mode:b.dataset.mode})
 for(const b of all('[data-weapon]'))b.onclick=()=>emit('duel-weapon',{weapon:b.dataset.weapon})
@@ -218,6 +245,15 @@ function addKO(e){
   feed.prepend(entry);while(feed.childElementCount>4)feed.lastElementChild.remove()
   setTimeout(()=>entry.classList.add('fading'),3800);setTimeout(()=>entry.remove(),4800)
 }
+function addCheer(m){
+  const sender=player(m.id),target=player(m.targetId)
+  if(!sender||!target)return
+  const names=sender.id===target.id?sender.name:`${sender.name} → ${target.name}`
+  const entry=node('span','cheer-entry',`${names} ${m.emoji}`),feed=$('cheer-feed')
+  feed.prepend(entry)
+  while(feed.childElementCount>3)feed.lastElementChild.remove()
+  setTimeout(()=>entry.classList.add('fading'),2200);setTimeout(()=>entry.remove(),2500)
+}
 function renderRanks(){
   const scores=room.result??(room.phase==='running'?latest?.ranking:null)
   const rows=scores?scores.map(row=>({...row,p:player(row.id)})):room.players.filter(p=>room.phase==='lobby'||room.entrants.includes(p.id)).map(p=>({p,text:p.online?'준비':'재연결'}))
@@ -228,25 +264,66 @@ function renderRanks(){
 function renderPhone(){
   const me=player(session.id);if(!me)return
   const phase=room.phase;$('phone').dataset.phase=phase;$('phone-room').textContent=`방 ${room.code}`;$('phone-round').textContent=room.cup?`마블컵 ${room.cup.index+1}/3`:`라운드 ${room.round}`
-  $('phone-title').textContent={lobby:'출발 위치 선택',countdown:'이제 큰 화면을 봐주세요',running:'이제 큰 화면을 봐주세요',finished:'라운드 종료'}[phase]
+  $('phone-title').textContent={lobby:'출발 위치 선택',countdown:'구슬 응원석',running:'구슬 응원석',finished:'라운드 종료'}[phase]
   const showLayout=!!room.layout && ['lobby','countdown'].includes(phase)
   $('phone-board').hidden=!showLayout;$('spawn-map').hidden=showLayout
   if(showLayout)phoneBoard.state(room,me.id)
-  $('phone-copy').textContent=phase==='lobby'?(showLayout?'방향 버튼으로 움직이면 실제 출발점이 바뀌어요.':'방향 버튼으로 빈 출발 칸을 골라요.'):'내 구슬의 경기는 큰 화면에서 볼 수 있어요.'
+  $('phone-copy').textContent=phase==='lobby'?(showLayout?'방향 버튼으로 움직이면 실제 출발점이 바뀌어요.':'방향 버튼으로 빈 출발 칸을 골라요.'):'응원할 구슬을 고른 뒤 버튼을 누르면 큰 화면에 응원이 떠요.'
   paintMarbleIcon($('my-color'),me.slot);$('my-name').textContent=me.name;$('position').textContent=`가로 ${me.x+1} · 세로 ${me.y+1}`
   const signature=JSON.stringify(room.players.map(p=>[p.id,p.x,p.y]));if(signature!==phoneMapSignature){phoneMapSignature=signature
     $('spawn-map').replaceChildren(...room.players.map(p=>{const b=node('canvas',`map-ball${p.id===me.id?' mine':''}`);b.width=b.height=96;paintMarbleIcon(b,p.slot);b.style.left=`${(p.x+.5)*100/7}%`;b.style.top=`${(p.y+.5)*20}%`;b.title=`${p.name} · 가로 ${p.x+1}, 세로 ${p.y+1}`;return b}))}
+  $('cheer-panel').hidden=phase==='lobby'
+  if(phase!=='lobby'){
+    if(!cheerTarget)renderCheerTargets()
+    renderLiveRank()
+  }
   controls();phoneStatus()
 }
+function renderCheerTargets(){
+  cheerTarget=session.id
+  const group=$('cheer-targets')
+  group.replaceChildren(...room.players.map(p=>{
+    const button=node('button','cheer-target');button.type='button'
+    button.dataset.targetId=p.id;button.style.setProperty('--c',p.color)
+    button.setAttribute('aria-label',p.name);button.title=p.name
+    button.setAttribute('aria-pressed',String(p.id===cheerTarget))
+    const dot=node('i','cheer-dot');dot.setAttribute('aria-hidden','true')
+    button.append(dot,node('span','',shortName(p.name)))
+    button.onclick=()=>{cheerTarget=p.id;for(const chip of group.children)chip.setAttribute('aria-pressed',String(chip===button))}
+    return button
+  }))
+}
+function renderLiveRank(){
+  const {phase,mode}=room
+  const row=(phase==='finished'?room.result:live?.ranking)?.find(r=>r.id===session.id)
+  const record=row?`${modes[mode][0]} · ${row.rank}위 · ${row.text}`:modes[mode][0]
+  const summary=$('live-summary'),badge=$('live-badge')
+  if(summary.textContent!==record)summary.textContent=record
+  let state='ready',label=phases[phase]
+  if(!room.entrants.includes(session.id)){state='watching';label='관전 중'}
+  else if(mode==='race'&&row?.fraction===1){state='finished';label='완주'}
+  else if(phase==='finished')state='finished'
+  else if(phase==='running'&&live){
+    const alive=live.alive.includes(session.id)
+    state=alive?'alive':'out';label=alive?'생존 중':'탈락'
+  }
+  badge.dataset.state=state
+  if(badge.textContent!==label)badge.textContent=label
+}
+function playerFeedback(message){
+  clearTimeout(feedbackTimer);feedback=message;phoneStatus()
+  if(room?.phase!=='lobby')feedbackTimer=setTimeout(()=>{feedback='';phoneStatus()},2500)
+}
 function remainingCount(){return Math.max(1,Math.ceil((room.startsAt-Date.now()-clockOffset)/1000))}
-function phoneStatus(){if(!room)return;let msg=feedback
+function phoneStatus(){if(!room)return;let msg
   if(!connected)msg='연결을 복구하는 중이에요.'
+  else if(feedback)msg=feedback
   else if(room.phase==='countdown')msg=`출발까지 ${remainingCount()} · 출발 위치가 잠겼어요.`
-  else if(room.phase==='running')msg='출발 위치가 잠겼어요. 큰 화면을 봐주세요.'
+  else if(room.phase==='running')msg='출발 위치가 잠겼어요.'
   else if(!cupEntrant())msg='이번 마블컵은 큰 화면에서 관전해 주세요.'
   else if(room.phase==='finished'&&room.cup){const row=room.cup.standings.find(r=>r.id===session.id);msg=row?`종목 ${row.eventRank}위 · +${row.points}점 · ${room.cup.complete?'최종':'종합'} ${row.rank}위 (${row.total}점)`:'정산 중이에요.'}
   else if(room.phase==='finished'){const row=room.result.find(r=>r.id===session.id);msg=row?`${row.rank}위 · ${row.text}　다음 라운드를 기다려 주세요.`:'다음 라운드를 기다려 주세요.'}
-  else if(!msg)msg='흰 테두리가 내 구슬이에요.'
+  else msg='흰 테두리가 내 구슬이에요.'
   if($('player-status').textContent!==msg)$('player-status').textContent=msg
 }
 function clock(){if(!room)return;if(view==='phone'){if(room.phase==='countdown')phoneStatus();return}if(view!=='host')return

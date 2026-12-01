@@ -49,6 +49,7 @@ try{
   await phone.locator('[data-key=ArrowRight]').tap();await includes(phone,'position','가로 4');assert.ok(await phone.evaluate(()=>audit.state.layout.balls[0].x)>startX);await phone.locator('[data-key=ArrowRight]').tap();await includes(phone,'player-status','다른 구슬')
   await phone.keyboard.press('ArrowLeft');await includes(phone,'position','가로 3');await phone.keyboard.press('ArrowUp');await phone.keyboard.press('ArrowUp');await includes(phone,'position','세로 1');await phone.keyboard.press('ArrowUp');await includes(phone,'player-status','끝')
   await shot(phone,'phone-320');await shot(host,'host-lobby');assert.equal(await host.locator('#ranking .row').count(),2)
+  assert.ok(await phone.locator('#cheer-panel').isHidden())
   await phone.reload();await includes(phone,'position','세로 1');await host.reload();await includes(host,'count','2명 연결');assert.equal(await host.locator('#ranking .row').count(),2)
   await host.setViewportSize({width:320,height:700});await fits(host);await host.setViewportSize({width:1365,height:900})
   const phoneURL=phone.url(),origin=await phone.evaluate(()=>performance.timeOrigin)
@@ -69,12 +70,29 @@ try{
     }
     await includes(phone,'player-status','잠겼');assert.ok(await phone.locator('[data-key=ArrowRight]').isDisabled());assert.ok(await phone.locator('.dpad').isHidden());if(i===0){assert.ok(await phone.locator('#phone-board').isVisible());assert.deepEqual(await host.evaluate(()=>audit.state.layout),await phone.evaluate(()=>audit.state.layout));await shot(host,'countdown');await shot(phone,'phone-watch')}await includes(host,'phase','경기 중')
     if(i===0){await phone.evaluate(()=>window.audit.sockets.at(-1).close());await phone.waitForFunction(()=>window.audit.sockets.length>=2&&document.querySelector('#connection').textContent==='연결됨');await includes(phone,'position','세로 1')}
+    if(i===0){await includes(phone,'live-rank','칸');await includes(phone,'live-rank','생존 중')}
     await host.waitForFunction(()=>document.querySelector('#ranking .row .bar'))
     await host.waitForFunction(n=>window.audit.frame?.round===n && window.audit.frame.time>=1.75,i+1)
     await shot(host,`game-${mode}`);const actual=await host.locator('#mode-title').innerText();assert.ok(['컬러 점령전','장애물 레이스','자동 생존전','회전 링 탈출','네온 무기 난투','시한폭탄 술래잡기','낙하 블록 생존전'].includes(actual))
     await includes(host,'phase','경기 종료');await includes(phone,'player-status','위');assert.ok(await host.locator('#overlay-value').innerText());assert.ok(await host.locator('#overlay').evaluate(el=>el.parentElement.classList.contains('arena-column')));assert.ok(await host.locator('#ranking .row[data-rank="1"]').count());assert.equal(await host.locator('#ranking .row').count(),2)
+    if(i===0){
+      await includes(phone,'live-rank','경기 종료')
+      assert.equal(await phone.locator('#cheer-targets [aria-pressed=true]').innerText(),'<라임>')
+      await phone.locator('#cheer-targets button').filter({hasText:'로즈'}).tap()
+      await host.setViewportSize({width:320,height:700})
+      await phone.locator('[data-cheer="🔥"]').tap()
+      assert.equal(await phone.locator('#cheer-buttons button:disabled').count(),4)
+      await includes(host,'cheer-feed','<라임> → 로즈 🔥');await includes(phone,'player-status','🔥')
+      await fits(host);await fits(phone);await fits(two)
+      await host.setViewportSize({width:390,height:800});await fits(host)
+      await phone.waitForFunction(()=>document.querySelectorAll('#cheer-buttons button:enabled').length===4)
+      await host.waitForFunction(()=>!document.querySelector('#cheer-feed').childElementCount)
+      await two.locator('[data-cheer="👏"]').tap();await includes(host,'cheer-feed','로즈 👏')
+      await host.setViewportSize({width:1365,height:900})
+    }
     if(i===0){await shot(host,'result');await host.locator('#mute').click();assert.equal(await host.locator('#mute').getAttribute('aria-pressed'),'true');await host.locator('#mute').click();await host.locator('#volume').fill('36');await includes(host,'volume-label','36%')}
     await host.locator('#next').click();await includes(host,'phase','시작 대기');await phone.waitForFunction(()=>!document.querySelector('[data-key=ArrowRight]').disabled);assert.equal(phone.url(),phoneURL);assert.equal(await phone.evaluate(()=>performance.timeOrigin),origin)
+    assert.ok(await phone.locator('#cheer-panel').isHidden());assert.equal(await host.locator('#cheer-feed > *').count(),0)
     console.log(`Round ${i+1}: ${actual} (${mode}), placement lock → results → same-room lobby; phone document retained.`)
   }
   const peak=await host.evaluate(()=>audit.peak);assert.ok(peak>.001,`Missing synthesized signal: ${peak}`);console.log(`Measured host Web Audio peak: ${peak.toFixed(3)}`)

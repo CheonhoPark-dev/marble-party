@@ -120,6 +120,7 @@
                 </div>
                 <div id="overlay" class="overlay" hidden><span id="overlay-label"></span><strong id="overlay-value"></strong></div>
                 <div class="rail bottom"><span id="field-caption"></span><i class="stud"></i></div>
+                <div id="cheer-feed" role="log" aria-label="최근 응원"></div>
               </section>
               <section id="rank-panel" class="ranking-panel">
                 <div class="section-title">
@@ -200,6 +201,20 @@
               <button data-key="ArrowDown" aria-label="아래로 이동" aria-keyshortcuts="ArrowDown">↓</button>
               <button data-key="ArrowRight" aria-label="오른쪽으로 이동" aria-keyshortcuts="ArrowRight">→</button>
             </div>
+            <section id="cheer-panel" aria-label="라이브 응원" hidden>
+              <div id="live-rank">
+                <strong id="live-summary"></strong>
+                <span id="live-badge" class="badge" role="status"></span>
+              </div>
+              <h2 id="cheer-target-label">응원할 구슬</h2>
+              <div id="cheer-targets" role="group" aria-labelledby="cheer-target-label"></div>
+              <div id="cheer-buttons" role="group" aria-label="응원 보내기">
+                <button type="button" data-cheer="🔥">🔥 화이팅</button>
+                <button type="button" data-cheer="👏">👏 나이스</button>
+                <button type="button" data-cheer="⚡">⚡ 역전!</button>
+                <button type="button" data-cheer="😱">😱 앗!</button>
+              </div>
+            </section>
             <p id="player-status" role="status"></p>
           </div>
         </section>
@@ -235,7 +250,7 @@
         <li>진행자는 큰 화면에서 방을 만들어요.</li>
         <li>같은 네트워크에서 휴대폰으로 QR을 스캔하거나, 참가 주소에서 방 코드를 입력해요.</li>
         <li>닉네임을 정하고 방향키로 빈 출발 칸을 골라요.</li>
-        <li>2명 이상 모이면 진행자가 종목을 고르고 시작해요. 카운트다운 뒤에는 큰 화면을 봐주세요.</li>
+        <li>2명 이상 모이면 진행자가 종목을 고르고 시작해요. 카운트다운부터는 휴대폰에서 구슬을 골라 응원을 보낼 수 있어요.</li>
       </ol>
     </dialog>
     <script type="module" src="/app.js"></script>

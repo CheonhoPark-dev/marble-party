@@ -56,17 +56,51 @@ test('bounds and recovery: malformed body, oversized messages, room capacity, ex
 test('reverse proxy uses configured public origin only',async t=>{
   const base=await fixture(t,{publicOrigin:'https://arcade.example'}),r=await api(base,'/api/rooms');assert.equal(r.joinUrl,`https://arcade.example/?room=${r.code}`)
 })
-test('12 connected players start together, re-authenticate host mid-round and keep unique seats for the rematch',async t=>{
-  const base=await fixture(t,{countdown:200,duration:.8}),r=await api(base,'/api/rooms')
+test('12 players receive compact live standings, reconnect mid-round and keep unique seats for the rematch',async t=>{
+  const base=await fixture(t,{countdown:200,duration:1.6}),r=await api(base,'/api/rooms')
   let host=client(base,r);await host.wait(state('lobby'))
   const credentials=await Promise.all(Array.from({length:12},(_,i)=>api(base,`/api/rooms/${r.code}/join`,{name:`선수 ${i+1}`})))
   const clients=credentials.map(c=>client(base,c));await host.wait(m=>state('lobby')(m)&&m.players.filter(s=>s.online).length===12)
   host.send('start');const starts=await Promise.all(clients.map(c=>c.wait(state('countdown'))));assert.ok(starts.every(s=>s.entrants.length===12&&s.startsAt===starts[0].startsAt))
+  const live=m=>m.type==='live'&&m.round===1
+  const first=await Promise.all(clients.map(c=>c.wait(live)))
+  const ids=credentials.map(c=>c.id).sort()
+  assert.equal(first[0].time,0);assert.equal(first[0].duration,1.6)
+  assert.deepEqual(first[0].ranking.map(row=>row.id).sort(),ids);assert.ok(first[0].ranking.every(row=>row.rank>=1&&row.text))
+  assert.deepEqual([...first[0].alive].sort(),ids);assert.ok(first.every(m=>JSON.stringify(m)===JSON.stringify(first[0])))
+  const wire=JSON.stringify(first[0]);assert.ok(Buffer.byteLength(wire)<=2048);assert.ok(!wire.includes('token'))
+  assert.ok([r,...credentials].every(c=>!wire.includes(c.token)))
   await host.wait(state('running'));host.ws.close();await once(host.ws,'close');host=client(base,r);await host.wait(state('running'));assert.equal((await host.wait(m=>m.type==='frame')).balls.length,12)
+  const update=await clients[0].wait(live);assert.ok(update.time>0)
+  clients[0].ws.close();await once(clients[0].ws,'close');clients[0]=client(base,credentials[0])
+  await clients[0].wait(state('running'));const restored=await clients[0].wait(live)
+  assert.ok(restored.time>=update.time);assert.equal(restored.ranking.length,12);assert.deepEqual([...restored.alive].sort(),ids)
   const result=await host.wait(state('finished'));assert.equal(result.result.length,12);host.send('next');const lobby=await clients[0].wait(m=>state('lobby')(m)&&m.round===2)
   assert.equal(new Set(lobby.players.map(s=>s.slot)).size,12);assert.equal(new Set(lobby.players.map(s=>s.id)).size,12)
 })
 
+test('cheers validate emoji, phase and target, broadcast to the room and keep a per-seat cooldown across rounds',async t=>{
+  const base=await fixture(t,{countdown:400}),room=await api(base,'/api/rooms'),host=client(base,room),join=`/api/rooms/${room.code}/join`
+  const first=await api(base,join,{name:'로즈'}),second=await api(base,join,{name:'민트'}),a=client(base,first),b=client(base,second)
+  await host.wait(m=>state('lobby')(m)&&m.players.length===2&&m.players.every(p=>p.online))
+  a.send('cheer',{emoji:'🔥'});assert.equal((await a.wait(errorMessage)).message,'경기가 시작되면 응원할 수 있어요.')
+  host.send('start');await a.wait(state('countdown'))
+  for(const emoji of ['💥',1]){
+    a.send('cheer',{emoji});assert.equal((await a.wait(errorMessage)).message,'사용할 수 없는 응원이에요.')
+  }
+  for(const targetId of ['missing',false]){
+    a.send('cheer',{emoji:'🔥',targetId});assert.equal((await a.wait(errorMessage)).message,'응원할 구슬을 찾을 수 없어요.')
+  }
+  a.send('cheer',{emoji:'👏',targetId:second.id})
+  const isCheer=m=>m.type==='cheer',events=await Promise.all([host,a,b].map(c=>c.wait(isCheer)))
+  const {at}=events[0];assert.ok(Number.isSafeInteger(at)&&at>0)
+  for(const m of events)assert.deepEqual(m,{type:'cheer',id:first.id,targetId:second.id,emoji:'👏',at})
+  a.send('cheer',{emoji:'⚡'});assert.equal((await a.wait(errorMessage)).message,'잠시 후 다시 응원할 수 있어요.')
+  await a.wait(state('finished'))
+  b.send('cheer',{emoji:'😱'});const own=await host.wait(isCheer);assert.equal(own.id,second.id);assert.equal(own.targetId,second.id)
+  host.send('next');await host.wait(m=>state('lobby')(m)&&m.round===2);host.send('start');await b.wait(m=>state('countdown')(m)&&m.round===2)
+  b.send('cheer',{emoji:'🔥',targetId:null});assert.equal((await b.wait(errorMessage)).message,'잠시 후 다시 응원할 수 있어요.')
+})
 
 test('eight-player cup locks the roster and awards each round exactly once',async t=>{
  const base=await fixture(t,{grace:10}), h=await api(base,'/api/rooms'),host=client(base,h),join=`/api/rooms/${h.code}/join`

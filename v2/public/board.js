@@ -4,6 +4,11 @@ const COLORS = ['#e3fa82','#ff91b3','#89bcff','#ffa25c','#75e5d1','#c3a2ff','#ff
 export const EFFECTS = {boost: '가속', big: '대형화', capture: '주변 점령'}
 const glyph = {boost:'ϟ', big:'＋', capture:'▦'}
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+const graphemes = new Intl.Segmenter('ko', {granularity:'grapheme'})
+export function shortName(name) {
+  const letters=Array.from(graphemes.segment(name),part=>part.segment)
+  return letters.length>6?letters.slice(0,5).join('')+'…':name
+}
 function drawCircle(ctx,x,y,r,fill,stroke,width=1) {
   ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fillStyle=fill; ctx.fill()
   if (stroke) {ctx.strokeStyle=stroke; ctx.lineWidth=width; ctx.stroke()}
@@ -42,7 +47,8 @@ export function paintMarbleIcon(canvas,slot) {
 export function arena(canvas) {
   const ctx = canvas.getContext('2d')
   let room, ownId, prev, current, received = 0, interval = 80, effects = [], lastBreak, raf = 0
-  const trails=new Map()
+  const trails=new Map(), positions=new Map(), nicknames=new Map()
+  let cheers=[]
   function line(x1,y1,x2,y2,stroke,width=1) {
     ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.strokeStyle=stroke; ctx.lineWidth=width; ctx.stroke()
   }
@@ -77,6 +83,39 @@ export function arena(canvas) {
   function label(str,x,y,size,color) {
     ctx.fillStyle=color; ctx.font=`bold ${size}px system-ui,sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(str,x,y)
   }
+  function drawName(id,x,y,r) {
+    const label=nicknames.get(id)
+    if(!label)return
+    ctx.font='bold 13px system-ui,sans-serif'
+    const width=ctx.measureText?.(label)?.width ?? label.length * 8
+    const half=Math.min(W/2,width/2+7), tx=Math.max(half,Math.min(W-half,x))
+    const above=y+r+12+9>H, ty=Math.max(9,Math.min(H-9,above?y-r-12:y+r+12))
+    ctx.fillStyle='#151122ed';ctx.beginPath();ctx.roundRect(tx-half,ty-9,half*2,18,9);ctx.fill()
+    ctx.fillStyle='#fffaff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,tx,ty)
+    return above
+  }
+  function lobbyPosition(player) {
+    if(!player)return
+    const {x,y}=player
+    if(Number.isInteger(x)&&x>=0&&x<7&&Number.isInteger(y)&&y>=0&&y<5)
+      return {x:(x+.5)*W/7,y:(y+.5)*H/5,r:20}
+  }
+  function drawCheers(now) {
+    const duration=reduce.matches?650:1400
+    cheers=cheers.filter(c=>now-c.start<duration)
+    for(const c of cheers) {
+      const b=positions.get(c.targetId)??room.layout?.balls.find(b=>b.id===c.targetId)
+        ??lobbyPosition(room.players?.find(p=>p.id===c.targetId))
+      if(!b)continue
+      const t=reduce.matches?0:Math.max(0,(now-c.start)/duration), r=15+7*t
+      const x=Math.max(r,Math.min(W-r,b.x+c.offset)), y=Math.max(r,b.y-b.r-47-38*t)
+      ctx.globalAlpha=Math.min(1,(1-t)*2.5)
+      circle(x,y,r,'#332850ed')
+      label(c.emoji,x,y,Math.round(20+9*t),'#fffaff')
+    }
+    ctx.globalAlpha=1
+    if(cheers.length)request()
+  }
   function grid(cols,rows,color) {
     for(let x=1;x<cols;x++) line(x*W/cols,0,x*W/cols,H,color)
     for(let y=1;y<rows;y++) line(0,y*H/rows,W,y*H/rows,color)
@@ -100,7 +139,13 @@ export function arena(canvas) {
   function lobby() {
     grid(7,5,'#7467cd60')
     for(let i=0;i<35;i++) circle(((i%7)+.5)*W/7,(Math.floor(i/7)+.5)*H/5,1.7,'#5a626e')
-    for(const p of room.players) drawMarble(ctx,(p.x+.5)*W/7,(p.y+.5)*H/5,20,p.slot)
+    for(const p of room.players??[]) {
+      const pos=lobbyPosition(p)
+      if(!pos)continue
+      positions.set(p.id,pos)
+      drawMarble(ctx,pos.x,pos.y,pos.r,p.slot)
+      drawName(p.id,pos.x,pos.y,pos.r)
+    }
   }
   function course(f) {
     grid(14,8,'#50469935')
@@ -163,9 +208,9 @@ export function arena(canvas) {
     ctx.save();ctx.beginPath();ctx.rect(m,m,W-2*m,H-2*m);ctx.clip();grid(24,12,'#ffa06721');ctx.restore()
     ctx.strokeStyle='#ffab68';ctx.lineWidth=2.5;ctx.strokeRect(m+1,m+1,W-2*m-2,H-2*m-2)
   }
-  function drawFuse(x,y,b,remaining){
+  function drawFuse(x,y,b,remaining,nameAbove){
     const hot=remaining!==null&&remaining<=1.2,tint=hot?'#ff698e':remaining===null?'#d1c1ef':'#ffd276'
-    const tx=Math.max(29,Math.min(W-29,x)),ty=Math.max(16,y-b.r-19)
+    const tx=Math.max(29,Math.min(W-29,x)),ty=Math.max(16,y-b.r-19-(nameAbove?20:0))
     circle(x,y,b.r+7,'transparent',tint,3)
     ctx.fillStyle='#1c1526';ctx.fillRect(tx-25,ty-12,50,24)
     ctx.strokeStyle=tint;ctx.lineWidth=1.4;ctx.strokeRect(tx-25,ty-12,50,24)
@@ -318,7 +363,7 @@ export function arena(canvas) {
     floor(now)
     const opening=room.phase==='lobby'||room.phase==='countdown'
     const f=opening?room.layout:current
-    if(!f){lobby();return}
+    if(!f){lobby();drawCheers(now);return}
     const t=Math.min(1,Math.max(0,(now-received)/interval))
     if(room.mode==='race') course(f)
     else if(room.mode==='stack')stackField(f,t)
@@ -329,8 +374,9 @@ export function arena(canvas) {
     else territory(f)
     let activeFuse
     for(const [i,b] of f.balls.entries()) {
-      if(!b.alive){trails.delete(b.id);if(f.duel)circle(b.x,b.y,12,NEON[b.slot]+'22',NEON[b.slot],2);label('×',b.x,b.y,19,f.duel?NEON[b.slot]:COLORS[b.slot]+'bb');continue}
+      if(!b.alive){positions.set(b.id,b);trails.delete(b.id);if(f.duel)circle(b.x,b.y,12,NEON[b.slot]+'22',NEON[b.slot],2);label('×',b.x,b.y,19,f.duel?NEON[b.slot]:COLORS[b.slot]+'bb');continue}
       const last=(!opening && prev?.balls[i])||b, x=last.x+(b.x-last.x)*t, y=last.y+(b.y-last.y)*t
+      positions.set(b.id,{x,y,r:b.r})
       const powered=room.phase==='running'&&!!b.effect&&b.finish==null
       afterimages(b,x,y,now,powered)
       if(!reduce.matches && b.finish==null && t>0) {
@@ -353,9 +399,10 @@ export function arena(canvas) {
         else dagger(x+Math.cos(angle)*21,y+Math.sin(angle)*21,angle,NEON[b.slot])
       }
       drawMarble(ctx,x,y,b.r,b.slot,b.x-last.x,b.y-last.y,powered||room.mode==='duel'&&!!b.weapon)
-      if(f.tag&&f.tag.holder===b.id&&room.phase==='running')activeFuse=[x,y,b,f.tag.remaining]
+      const nameAbove=drawName(b.id,x,y,b.r)
+      if(f.tag&&f.tag.holder===b.id&&room.phase==='running')activeFuse=[x,y,b,f.tag.remaining,nameAbove]
       if(b.effect) {
-        const title=EFFECTS[b.effect], tw=title.length*14+10, tx=Math.max(tw/2,Math.min(W-tw/2,x)),ty=Math.max(12,y-b.r-13)
+        const title=EFFECTS[b.effect], tw=title.length*14+10, tx=Math.max(tw/2,Math.min(W-tw/2,x)),ty=Math.max(12,y-b.r-13-(nameAbove?20:0))
         ctx.fillStyle='#1b2026ed';ctx.fillRect(tx-tw/2,ty-10,tw,21);label(title,tx,ty,13,'#fff1ba')
       }
     }
@@ -372,11 +419,26 @@ export function arena(canvas) {
       ctx.globalAlpha=1
       sparks(e,age,f.balls.find(b=>b.id===e.id)?.slot)
     }
+    drawCheers(now)
     if((room.phase==='running' || room.phase==='finished'&&['ring','duel','tag','stack'].includes(room.mode)) && (t<1 || effects.length || lastBreak&&now-lastBreak.at<1700)) request()
   }
   function request(){if(!raf)raf=requestAnimationFrame(draw)}
   new ResizeObserver(request).observe(canvas)
-  return {state(s,id){ownId=id;if(s.round!==room?.round||s.phase==='lobby'){current=prev=null;effects=[];lastBreak=null}if(s.phase!=='running')trails.clear();room=s;request()},
+  return {state(s,id){
+      ownId=id
+      if(s.round!==room?.round||s.phase==='lobby'){current=prev=null;effects=[];lastBreak=null;cheers=[];positions.clear()}
+      if(s.phase!=='running')trails.clear()
+      nicknames.clear()
+      for(const p of s.players??[])if(p.name)nicknames.set(p.id,shortName(p.name))
+      room=s;request()
+    },
+    cheer({targetId,emoji}) {
+      if(!room||room.phase==='lobby')return
+      const count=cheers.filter(c=>c.targetId===targetId).length
+      cheers.push({targetId,emoji,start:performance.now(),offset:[0,-26,26][count%3]})
+      if(cheers.length>12)cheers.shift()
+      request()
+    },
     frame(f) {
       const now = performance.now()
       interval = Math.max(35, Math.min(140, now - received))
